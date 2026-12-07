@@ -1,6 +1,6 @@
 {
   "name": "ecorescue-sci-ics",
-  "version": "0.3.7",
+  "version": "0.3.8",
   "private": true,
   "scripts": {
     "start": "node server.cjs",

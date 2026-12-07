@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
-for tool in nmcli node npm mkcert curl; do command -v "$tool" >/dev/null || { echo "Falta $tool. Consulte RED-OPERATIVA.md"; exit 1; }; done
+for tool in nmcli node mkcert curl; do command -v "$tool" >/dev/null || { echo "Falta $tool. Consulte RED-OPERATIVA.md"; exit 1; }; done
 if [[ ! -f vendor/app.css || ! -f vendor/leaflet.js ]]; then
   echo "Se necesitan descargar dependencias npm de interfaz (una vez, con Internet)."
   read -rp "¿Autoriza la descarga e instalación local? [si/N]: " INSTALL
   [[ "$INSTALL" == si ]] || exit 0
+  command -v npm >/dev/null || { echo "Falta npm para preparar la interfaz"; exit 1; }
   npm install && npm run prepare:local
 fi
 # Dedicated development CA; never distribute the private key.

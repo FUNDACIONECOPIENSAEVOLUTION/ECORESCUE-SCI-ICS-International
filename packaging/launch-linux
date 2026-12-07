@@ -1,0 +1,5 @@
+#!/bin/bash
+set -euo pipefail
+cd /opt/ecorescue
+export PATH="/opt/ecorescue/runtime:$PATH"
+exec /bin/bash /opt/ecorescue/iniciar-red-linux.sh

@@ -13,6 +13,8 @@ const fs=require('node:fs');
  assert.equal(await page.locator('#tab-map-btn').getAttribute('aria-selected'),'true');
  await page.waitForSelector('#mapid.leaflet-container',{timeout:20000});
  await page.waitForSelector('.leaflet-tile-loaded',{timeout:20000});
+ await page.screenshot({path:'ecorescue-map.png'});
+ await page.locator('#resource-search').fill('ambulancia');assert.equal(await page.locator('.resource-item:visible').count(),1);await page.locator('#resource-search').fill('');
  await page.locator('#tab-canvas-btn').click();assert.equal(await page.locator('#tab-canvas-btn').getAttribute('aria-selected'),'true');
  const initial=await page.locator('.objective-item').count();await page.getByRole('button',{name:'+ Objetivo',exact:true}).click();assert.equal(await page.locator('.objective-item').count(),initial+1);
  await page.locator('#org-name').fill('TEST ORGANIZATION');

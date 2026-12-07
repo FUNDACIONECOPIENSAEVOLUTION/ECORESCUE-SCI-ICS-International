@@ -1,0 +1,147 @@
+name: Build desktop pilot installers
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/desktop-installers.yml']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          architecture: x64
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+          cache: false
+      - run: npm install --no-audit --no-fund
+      - run: npm run prepare:local
+      - run: npm test
+      - name: Stage application and compile native launcher
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $stage=New-Item -ItemType Directory -Force packaging/stage
+          Copy-Item index.html,live.js,server.cjs,rooms.cjs,README.md,RED-OPERATIVA.md,VISION.md $stage
+          Copy-Item vendor $stage -Recurse
+          $logo=Get-ChildItem -Filter 'logo*.png' | Select-Object -First 1
+          Copy-Item $logo.FullName $stage
+          $node=(Get-Command node.exe).Source
+          Copy-Item $node "$stage/node.exe"
+          Copy-Item (Join-Path (Split-Path $node) 'LICENSE') "$stage/LICENSE-Node.txt"
+          $env:GOBIN=$stage.FullName
+          go install filippo.io/mkcert@v1.4.4
+          if($LASTEXITCODE){throw 'mkcert build failed'}
+          $module=go env GOMODCACHE
+          Copy-Item "$module/filippo.io/mkcert@v1.4.4/LICENSE" "$stage/LICENSE-mkcert.txt"
+          Copy-Item node_modules/leaflet/LICENSE "$stage/LICENSE-Leaflet.txt"
+          Copy-Item node_modules/tailwindcss/LICENSE "$stage/LICENSE-Tailwind.txt"
+          Add-Type -AssemblyName System.Drawing
+          $source=[System.Drawing.Image]::FromFile($logo.FullName)
+          $bmp=New-Object System.Drawing.Bitmap 64,64
+          $g=[System.Drawing.Graphics]::FromImage($bmp)
+          $g.Clear([System.Drawing.Color]::White)
+          $ratio=[Math]::Min(58.0/$source.Width,58.0/$source.Height)
+          $w=[int]($source.Width*$ratio);$h=[int]($source.Height*$ratio)
+          $g.DrawImage($source,[int]((64-$w)/2),[int]((64-$h)/2),$w,$h)
+          $ico=[System.Drawing.Icon]::FromHandle($bmp.GetHicon())
+          $file=[System.IO.File]::Create("$stage/ECORESCUE.ico")
+          try {$ico.Save($file)} finally {$file.Dispose();$ico.Dispose();$g.Dispose();$bmp.Dispose();$source.Dispose()}
+          $csc="$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+          & $csc /nologo /target:winexe /platform:x64 /r:System.Windows.Forms.dll /r:System.Drawing.dll "/win32icon:$stage/ECORESCUE.ico" "/out:$stage/ECORESCUE.exe" packaging/Station.cs
+          if($LASTEXITCODE){throw 'Launcher compile failed'}
+      - name: Build Windows setup
+        shell: powershell
+        run: |
+          $iscc=Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
+          if(!(Test-Path $iscc)){choco install innosetup --version=6.7.3 -y --no-progress}
+          & $iscc packaging/windows.iss
+          if($LASTEXITCODE){throw 'Installer compile failed'}
+      - name: Verify silent installation and bundled local API
+        shell: powershell
+        run: |
+          $dir=Join-Path $env:RUNNER_TEMP 'ecorescue-install-test'
+          $p=Start-Process 'dist/ECORESCUE-Setup-Windows-x64.exe' -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=$dir") -Wait -PassThru
+          if($p.ExitCode -ne 0 -or !(Test-Path "$dir/ECORESCUE.exe")){throw 'Install failed'}
+          $env:ECORESCUE_BIND='127.0.0.1';$env:PORT='8080'
+          $node=Start-Process "$dir/node.exe" -ArgumentList 'server.cjs' -WorkingDirectory $dir -PassThru
+          try {
+            $ready=$false
+            for($i=0;$i -lt 15;$i++){try{if((Invoke-RestMethod http://127.0.0.1:8080/api/local-info).localAssets){$ready=$true;break}}catch{};Start-Sleep -Seconds 1}
+            if(!$ready){throw 'Bundled API failed'}
+          } finally {Stop-Process -Id $node.Id -ErrorAction SilentlyContinue}
+          Get-AuthenticodeSignature dist/ECORESCUE-Setup-Windows-x64.exe | Format-List Status,StatusMessage
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ECORESCUE-Windows-pilot-unsigned
+          path: dist/ECORESCUE-Setup-Windows-x64.exe
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+          cache: false
+      - run: npm install --no-audit --no-fund
+      - run: npm run prepare:local
+      - run: npm test
+      - name: Build Debian package
+        run: |
+          set -eu
+          root=packaging/deb
+          app=$root/opt/ecorescue
+          mkdir -p "$app/runtime" "$root/DEBIAN" "$root/usr/share/applications" dist
+          cp index.html live.js server.cjs rooms.cjs iniciar-red-linux.sh README.md RED-OPERATIVA.md VISION.md "$app/"
+          cp -r vendor "$app/"
+          cp logo*.png "$app/"
+          cp logo*.png "$app/ecorescue.png"
+          cp packaging/launch-linux "$app/"
+          chmod 755 "$app/launch-linux"
+          cp packaging/ecorescue.desktop "$root/usr/share/applications/"
+          cp "$(command -v node)" "$app/runtime/node"
+          GOBIN="$PWD/$app/runtime" CGO_ENABLED=0 go install filippo.io/mkcert@v1.4.4
+          cp "$(go env GOMODCACHE)/filippo.io/mkcert@v1.4.4/LICENSE" "$app/LICENSE-mkcert.txt"
+          cp "$(dirname "$(command -v node)")/../LICENSE" "$app/LICENSE-Node.txt"
+          cp node_modules/leaflet/LICENSE "$app/LICENSE-Leaflet.txt"
+          cp node_modules/tailwindcss/LICENSE "$app/LICENSE-Tailwind.txt"
+          printf '%s\n' 'Package: ecorescue' 'Version: 0.4.0' 'Architecture: amd64' 'Maintainer: Fundacion Ecopiensa Evolution' 'Depends: network-manager, ca-certificates, curl, libnss3-tools, xdg-utils' 'Description: ECORESCUE field station pilot' > "$root/DEBIAN/control"
+          bash -n "$app/launch-linux" "$app/iniciar-red-linux.sh"
+          dpkg-deb --root-owner-group --build "$root" dist/ECORESCUE-Linux-amd64.deb
+          dpkg-deb --info dist/ECORESCUE-Linux-amd64.deb
+          cd "$app"
+          ECORESCUE_BIND=127.0.0.1 PORT=8080 ./runtime/node server.cjs &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 15); do if curl -fsS http://127.0.0.1:8080/api/local-info | grep -q '"localAssets":true'; then exit 0; fi; sleep 1; done
+          exit 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ECORESCUE-Linux-pilot
+          path: dist/ECORESCUE-Linux-amd64.deb
+  publish-pilot:
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ECORESCUE-*
+          merge-multiple: true
+          path: dist
+      - name: Publish clearly labeled unsigned pilot
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          sha256sum ECORESCUE-Setup-Windows-x64.exe ECORESCUE-Linux-amd64.deb > SHA256SUMS.txt
+          gh release create v0.4.0-pilot --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "ECORESCUE 0.4.0 pilot - unsigned Windows" --notes "Pilot installers. Windows EXE is NOT Authenticode signed and may be blocked by Windows policy. Linux DEB is not repository-signed. Verify SHA256; physical hotspot, phone TLS and camera tests pending. No public-trust certificate has been obtained." ECORESCUE-Setup-Windows-x64.exe ECORESCUE-Linux-amd64.deb SHA256SUMS.txt

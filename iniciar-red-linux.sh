@@ -43,7 +43,7 @@ if [[ ! "$KEYMGMT" =~ ^(wpa-psk|sae)$ ]]; then nmcli connection down "$SSID"; ec
 IP="$(nmcli -g IP4.ADDRESS device show "$DEV" | head -n1 | cut -d/ -f1)"
 [[ "$IP" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "No hay IPv4 en el AP"; exit 1; }
 mkdir -p "$HOME/.ecorescue-tls"; chmod 700 "$HOME/.ecorescue-tls"
-CERT="$HOME/.ecorescue-tls/$IP.pem"; KEY="$HOME/.ecorescue-tls/$IP-key.pem"
+CERT="$HOME/.ecorescue-tls/field-$IP.pem"; KEY="$HOME/.ecorescue-tls/field-$IP-key.pem"
 if [[ ! -f "$CERT" || ! -f "$KEY" ]]; then mkcert -cert-file "$CERT" -key-file "$KEY" "$IP" localhost 127.0.0.1; fi
 chmod 600 "$KEY"
 echo "Red: $SSID"

@@ -6,7 +6,7 @@ const limits=new Map();
 function allow(req,pathname){const key=(req.socket.remoteAddress||'unknown')+':'+(pathname==='/api/rooms'?'create':'api');const n=Date.now(), old=limits.get(key);if(limits.size>10000)for(const [k,v] of limits)if(n-v.start>60000)limits.delete(k);const v=old&&n-old.start<60000?old:{start:n,count:0};v.count++;limits.set(key,v);return v.count<=(pathname==='/api/rooms'?20:1800);}
 function send(res,status,data){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'});res.end(JSON.stringify(data));}
 const assets={'/':'index.html','/index.html':'index.html','/logo.png':'logo ecopiensa  traspaewncia.png','/logo ecopiensa  traspaewncia.png':'logo ecopiensa  traspaewncia.png','/live.js':'live.js'};
-const server=http.createServer(async(req,res)=>{
+const handler=async(req,res)=>{
  try{
  const url=new URL(req.url,'http://localhost'),p=decodeURIComponent(url.pathname);
  if(!p.startsWith('/api/')){
@@ -20,6 +20,8 @@ const server=http.createServer(async(req,res)=>{
  let b={};if(req.method==='POST'){if(!String(req.headers['content-type']||'').startsWith('application/json'))return send(res,415,{error:'content_type'});let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>8192)return send(res,413,{error:'too_large'});}b=JSON.parse(raw||'{}');if(!b||typeof b!=='object'||Array.isArray(b))return send(res,400,{error:'invalid_body'});}
  const t=String(req.headers.authorization||'').replace(/^Bearer /,'');return send(res,200,rooms.route(req.method,p,t,b));
  }catch(e){return send(res,e.status||400,{error:e.status?e.message:'bad_request'});}
-});
+};
+const tlsKey=process.env.ECORESCUE_TLS_KEY,tlsCert=process.env.ECORESCUE_TLS_CERT;if(Boolean(tlsKey)!==Boolean(tlsCert))throw Error('Both TLS key and certificate are required');
+const server=tlsKey?require('node:https').createServer({key:fs.readFileSync(tlsKey),cert:fs.readFileSync(tlsCert)},handler):http.createServer(handler);
 if(require.main===module)server.listen(Number(process.env.PORT)||8080,'0.0.0.0',()=>console.log('ECORESCUE listening'));
 module.exports=server;

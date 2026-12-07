@@ -12,7 +12,7 @@ const server=http.createServer(async(req,res)=>{
  if(!p.startsWith('/api/')){
   const file=assets[p];if(!file||req.method!=='GET')return send(res,404,{error:'not_found'});
   const type=file.endsWith('.png')?'image/png':file.endsWith('.js')?'text/javascript; charset=utf-8':'text/html; charset=utf-8';
-  res.writeHead(200,{'Content-Type':type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Permissions-Policy':'geolocation=(self)','X-Frame-Options':'DENY'});
+  res.writeHead(200,{'Content-Type':type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'strict-origin-when-cross-origin','Permissions-Policy':'geolocation=(self)','X-Frame-Options':'DENY'});
   return fs.createReadStream(path.join(__dirname,file)).pipe(res);
  }
  if(!allow(req,p))return send(res,429,{error:'rate_limited'});

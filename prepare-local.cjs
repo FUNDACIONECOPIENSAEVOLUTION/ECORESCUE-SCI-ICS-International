@@ -1,0 +1,14 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process');
+const root=__dirname, vendor=path.join(root,'vendor');
+fs.mkdirSync(vendor,{recursive:true});
+const config=path.join(root,'tailwind.local.cjs'),input=path.join(root,'tailwind.local.css');
+fs.writeFileSync(config,"module.exports={content:['./index.html','./live.js'],theme:{extend:{colors:{rescue:{orange:'#0F766E',blue:'#172D42',light:'#E6F5F3'}}}}};\n");
+fs.writeFileSync(input,'@tailwind base;\n@tailwind components;\n@tailwind utilities;\n');
+const cli=require.resolve('tailwindcss/lib/cli.js');
+const out=cp.spawnSync(process.execPath,[cli,'-c',config,'-i',input,'-o',path.join(vendor,'app.css'),'--minify'],{cwd:root,stdio:'inherit'});
+if(out.status!==0)throw Error('CSS generation failed');
+const leaflet=path.dirname(require.resolve('leaflet/dist/leaflet.js'));
+for(const f of ['leaflet.js','leaflet.css'])fs.copyFileSync(path.join(leaflet,f),path.join(vendor,f));
+fs.cpSync(path.join(leaflet,'images'),path.join(vendor,'images'),{recursive:true});
+console.log('Offline UI assets ready. Map tiles still require a permitted provider.');

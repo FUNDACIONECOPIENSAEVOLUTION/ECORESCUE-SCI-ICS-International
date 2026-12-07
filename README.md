@@ -1,3 +1,14 @@
+# Inicio rápido multiplataforma / Cross-platform quick start (v0.3.9)
+
+Descargue el ZIP completo y extráigalo en una carpeta permanente.
+
+- **Windows 10/11:** doble clic en `ABRIR-ECORESCUE.bat`.
+- **Linux Mint/Ubuntu:** abra una terminal en la carpeta extraída y ejecute `bash ABRIR-ECORESCUE.sh`. El asistente ofrece crear el acceso directo ECORESCUE en el escritorio y menú de aplicaciones. En XFCE puede ser necesario marcar el lanzador como confiable después de revisarlo.
+
+Ambos asistentes solicitan permiso antes de instalar dependencias y confiar en una CA de pruebas dedicada. Linux usa NetworkManager para crear el hotspot con permiso explícito; Windows abre la configuración de zona móvil y requiere activación manual. Seleccione 2.4 GHz o 5 GHz según compatibilidad. Después del arranque HTTPS verificado, se abre la estación local en el navegador. Conecte el teléfono al SSID y use la invitación individual de esa estación. Para usar GPS y cámara web, los teléfonos de prueba necesitan confiar en la CA pública por un procedimiento autorizado; no comparta claves privadas. Mantenga abierta la terminal. ENTER detiene el servidor; apague el hotspot desde el sistema operativo. No mueva la carpeta después de crear el acceso directo.
+
+**Pruebas:** sintaxis automatizada de los lanzadores en GitHub Actions; conexión física, permisos de certificados y cámaras en ambos sistemas pendientes de validación. Los lanzadores no son instaladores binarios firmados. Consulte [RED-OPERATIVA.md](RED-OPERATIVA.md).
+
 
 ## Inicio rápido en Windows / Windows quick start (v0.3.8)
 1. Descargue el ZIP actualizado desde [GitHub](https://github.com/FUNDACIONECOPIENSAEVOLUTION/ECORESCUE-SCI-ICS-International/archive/refs/heads/main.zip) y extraiga todos los archivos a una carpeta estable.

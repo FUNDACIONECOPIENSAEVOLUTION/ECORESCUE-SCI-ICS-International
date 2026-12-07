@@ -19,10 +19,7 @@ jobs:
           curl --fail --silent http://localhost:8080/ | grep -q ECORESCUE
       - run: npm install --no-save playwright
       - run: npx playwright install --with-deps chromium
-      - run: |
-          npm start &
-          for i in $(seq 1 15); do curl --fail --silent http://localhost:8080/api/health && break; sleep 1; done
-          node browser-smoke.cjs
+      - run: node browser-smoke.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

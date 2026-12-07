@@ -3,7 +3,13 @@ $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 if (-not (Get-Command node -ErrorAction SilentlyContinue)) { throw 'Instale Node.js 20+' }
 if (-not (Get-Command mkcert -ErrorAction SilentlyContinue)) { throw 'Instale mkcert desde su repositorio oficial' }
-if (-not (Test-Path vendor/app.css) -or -not (Test-Path vendor/leaflet.js)) { throw 'Ejecute npm install y npm run prepare:local antes' }
+if (-not (Test-Path vendor/app.css) -or -not (Test-Path vendor/leaflet.js)) {
+  if ((Read-Host 'Se requieren dependencias de interfaz. Autoriza descargar e instalar localmente? [si/N]') -ne 'si') { exit }
+  & npm.cmd install
+  if ($LASTEXITCODE -ne 0) { throw 'Fallo npm install' }
+  & npm.cmd run prepare:local
+  if ($LASTEXITCODE -ne 0) { throw 'Fallo preparacion local' }
+}
 $parsed = [System.Net.IPAddress]::Parse($IP)
 if ($parsed.AddressFamily -ne [System.Net.Sockets.AddressFamily]::InterNetwork -or $IP.StartsWith('127.')) { throw 'Indique IPv4 del adaptador del hotspot' }
 if (-not (Get-NetIPAddress -AddressFamily IPv4 -IPAddress $IP -ErrorAction SilentlyContinue)) { throw 'La IP no pertenece al computador' }

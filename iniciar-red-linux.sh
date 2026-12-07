@@ -2,7 +2,12 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 for tool in nmcli node mkcert; do command -v "$tool" >/dev/null || { echo "Falta $tool. Consulte RED-OPERATIVA.md"; exit 1; }; done
-[[ -f vendor/app.css && -f vendor/leaflet.js ]] || { echo "Prepare primero: npm install && npm run prepare:local"; exit 1; }
+if [[ ! -f vendor/app.css || ! -f vendor/leaflet.js ]]; then
+  echo "Se necesitan descargar dependencias npm de interfaz (una vez, con Internet)."
+  read -rp "¿Autoriza la descarga e instalación local? [si/N]: " INSTALL
+  [[ "$INSTALL" == si ]] || exit 0
+  npm install && npm run prepare:local
+fi
 echo "Adaptadores disponibles:"
 nmcli -f DEVICE,TYPE,STATE device status
 read -rp "Nombre del adaptador Wi-Fi (ej. wlp2s0): " DEV

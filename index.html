@@ -1,0 +1,1082 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ECORESCUE | SCI / ICS International</title>
+    <!-- IMPLEMENTACIÓN DE SEGURIDAD -->
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Integración de Leaflet (Mapa Gratuito) -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+    <!-- Paleta neutral ECORESCUE -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        rescue: { orange: '#0F766E', blue: '#172D42', light: '#E6F5F3' }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f1f5f9; color: #1e293b; overflow: hidden; }
+        .section-card { background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 0.5rem; padding: 1rem; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); }
+        .resource-item { cursor: grab; user-select: none; transition: all 0.2s; }
+        .resource-item:hover, .resource-item:active { transform: translateY(-2px); box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); background-color: #E6F5F3; }
+        #canvas-wrapper { touch-action: none; cursor: crosshair; }
+        .tool-btn.active-tool { background-color: #172D42; border-color: #172D42; color: white; }
+        
+        .table-container::-webkit-scrollbar { height: 8px; width: 8px; }
+        .table-container::-webkit-scrollbar-track { background: #f1f1f1; }
+        .table-container::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        .table-container::-webkit-scrollbar-thumb:hover { background: #0F766E; }
+
+        @media print {
+            * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+            body, html { background: white !important; overflow: visible !important; height: auto !important; display: block !important; }
+            #command-center-ui { display: flex !important; height: auto !important; overflow: visible !important; }
+            main { display: block !important; overflow: visible !important; height: auto !important; }
+            #main-content-area { overflow: visible !important; height: auto !important; display: block !important; }
+            aside, header .no-print, .no-print, #upload-prompt, #orientation-warning, #tracker-mode-ui { display: none !important; }
+            .section-card { box-shadow: none !important; border: 1px solid #ccc !important; break-inside: avoid; page-break-inside: avoid; margin-bottom: 20px; }
+            #sci201-content { display: block !important; }
+            
+            /* Configuración de impresión para Mapas y Lienzos */
+            #canvas-container, #leaflet-container { height: 500px !important; border: 2px solid #333 !important; break-inside: avoid; page-break-inside: avoid; margin-bottom: 20px; }
+            .group { border: none !important; }
+            canvas { max-width: 100% !important; }
+            
+            .table-container, #grupos-container { max-height: none !important; overflow: visible !important; }
+            textarea { height: auto !important; overflow: visible !important; resize: none; border: 1px solid #eee !important; background: transparent !important; }
+            input, select { border: 1px solid #eee !important; background: transparent !important; appearance: none; padding: 2px !important; }
+            .obj-status { border: 1px solid #ddd !important; background: white !important; color: black !important; }
+            input[type="checkbox"] { display: inline-block !important; } 
+            
+            .no-page-break { break-inside: avoid; page-break-inside: avoid; }
+        }
+
+        #orientation-warning { display: none; }
+        
+        @media screen and (max-width: 800px) and (orientation: portrait) {
+            #command-center-ui { display: none !important; }
+            #orientation-warning { display: flex !important; }
+        }
+
+        @keyframes pulse-ring { 0% { transform: scale(0.8); box-shadow: 0 0 0 0 rgba(255, 107, 0, 0.7); } 70% { transform: scale(1); box-shadow: 0 0 0 15px rgba(255, 107, 0, 0); } 100% { transform: scale(0.8); box-shadow: 0 0 0 0 rgba(255, 107, 0, 0); } }
+        .gps-active-ring { animation: pulse-ring 2s infinite; }
+        .toggle-checkbox:checked { background-color: #0F766E; border-color: #0F766E; }
+        
+        #giant-start-btn { position: absolute; inset: 0; z-index: 50; cursor: pointer; background: transparent; }
+    </style>
+</head>
+<body class="antialiased h-screen flex flex-col overflow-hidden"><div class="no-print" style="position:fixed;top:0;right:0;z-index:1100;display:flex;gap:4px;background:#172D42;padding:3px 6px;border-radius:0 0 0 6px;color:white;font:600 12px sans-serif"><button id="lang-es" type="button" style="padding:3px 8px">ES</button><button id="lang-en" type="button" style="padding:3px 8px">EN</button></div>
+
+    <!-- PANTALLA ADVERTENCIA GIRO DE CELULAR -->
+    <div id="orientation-warning" class="fixed inset-0 z-[999] bg-rescue-blue text-white flex-col items-center justify-center p-6 text-center">
+        <svg class="w-24 h-24 mb-6 text-rescue-orange animate-bounce" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+        </svg>
+        <h2 class="text-3xl font-bold mb-4">Gire su dispositivo</h2>
+        <p class="text-lg mb-6">Para acceder al Tablero Táctico y tener espacio visual, coloque su celular en posición <b>horizontal</b>.</p>
+    </div>
+
+    <!-- PANTALLA MODO RASTREADOR (Para el voluntario en terreno vía NFC) -->
+    <div id="tracker-mode-ui" class="hidden fixed inset-0 z-[100] bg-rescue-blue flex flex-col items-center justify-center text-white p-6 relative">
+        
+        <button id="giant-start-btn" aria-label="Toque para iniciar"></button>
+
+        <div class="bg-white p-2 rounded-lg mb-4 shadow-lg z-10">
+            <img src="./logo ecopiensa%20%20traspaewncia.png" alt="Ecopiensa Evolution" class="h-12 w-auto object-contain">
+        </div>
+        <h1 class="text-xl font-bold mb-1 text-center z-10">Unidad de Rastreo Operativo</h1>
+        <p class="text-rescue-orange font-bold text-lg mb-2 text-center z-10" id="tracker-volunteer-name">Identificando...</p>
+        
+        <div id="tap-instruction" class="animate-pulse bg-white/20 text-white px-4 py-2 rounded-full font-bold mb-4 z-10 border border-white">
+            👆 TOQUE LA PANTALLA PARA ACTIVAR GPS
+        </div>
+
+        <p class="text-xs text-orange-200 mb-4 font-mono bg-black/40 px-3 py-1 rounded-full z-10 hidden" id="gps-accuracy-info">Conectando con Satélites...</p>
+        
+        <div class="bg-white/10 p-6 rounded-full mb-2 transition-all duration-300 z-10" id="gps-status-ring">
+            <svg class="w-16 h-16 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+        </div>
+
+        <button id="btn-stop-gps" class="mt-2 px-4 py-2 bg-red-600 hover:bg-red-700 text-white font-bold rounded-full shadow-lg z-20 flex items-center gap-2 hidden transition-colors border-2 border-red-800">
+            🛑 Desconectar GPS y Salir
+        </button>
+
+        <div id="offline-panel" class="w-full max-w-sm bg-black/50 border border-rescue-orange rounded-lg p-4 mt-2 z-20 flex flex-col items-center hidden">
+            <h3 class="text-xs font-bold text-orange-400 mb-1 uppercase tracking-widest">Coordenadas Exactas (Para Radio)</h3>
+            <div class="bg-white text-black font-mono font-bold text-lg px-4 py-2 rounded w-full text-center tracking-wider" id="coord-display">
+                00.00000, -00.00000
+            </div>
+            
+            <p class="text-[10px] text-gray-400 mt-2 text-center" id="sync-status">GPS local · sin transmisión automática</p>
+            
+            <div class="flex gap-2 mt-3 w-full">
+                <button id="btn-copy-coords" class="flex-1 bg-gray-700 hover:bg-gray-600 text-white text-xs font-bold py-2 px-2 rounded shadow">
+                    📋 Copiar
+                </button>
+                <a id="btn-wa-coords" href="#" target="_blank" class="flex-1 bg-green-600 hover:bg-green-500 text-white text-xs font-bold py-2 px-2 rounded shadow text-center flex items-center justify-center">
+                    💬 WhatsApp
+                </a>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- PANTALLA PUESTO DE COMANDO (Principal) -->
+    <div id="command-center-ui" class="flex flex-col h-full w-full">
+        
+        <div style="min-height:28px;background:#172D42;color:white;padding:5px 100px 5px 10px;font-size:11px" class="no-print">ECORESCUE · coordinación interinstitucional · piloto en validación</div>
+
+        <header class="bg-rescue-orange text-white shadow-md z-50 flex-none px-2 py-1 md:py-2">
+            <div class="flex justify-between items-center gap-2">
+                <div class="flex items-center space-x-2 md:space-x-4">
+                    <div class="rounded shrink-0">
+                        <span aria-hidden="true" class="text-sm md:text-xl font-bold text-white bg-slate-800 rounded px-2 py-1">ER</span>
+                    </div>
+                    <div>
+                        <h1 class="text-sm md:text-xl font-bold tracking-wide drop-shadow-md leading-tight">ECORESCUE</h1>
+                        <p class="text-[8px] md:text-xs text-rescue-blue font-bold bg-white/90 inline-block px-1.5 md:px-2 py-0.5 rounded uppercase">Sistema de Comando de Incidentes · Organismos de rescate</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-1 md:gap-3 text-[10px] md:text-sm no-print">
+                    
+                    <!-- INDICADOR DE SALA VIRTUAL -->
+                    <div class="hidden md:flex flex-col items-end mr-2">
+                        <span class="text-[8px] text-orange-200 font-bold uppercase tracking-wider">Cód. Operación</span>
+                        <span id="room-id-display" class="font-mono bg-white/20 px-2 py-0.5 rounded text-xs font-bold border border-white/30 tracking-widest text-white shadow-inner">----</span>
+                    </div>
+
+                    <button id="btn-import-json" class="bg-white/20 hover:bg-white/30 text-white py-1 px-2 rounded flex items-center gap-1 border border-white/30" title="Cargar archivo">📂 <span class="hidden md:inline">Cargar</span></button>
+                    <input type="file" id="import-file-input" accept=".json" class="hidden">
+                    <input type="file" id="map-upload-input" accept="image/*" class="hidden">
+                    <button id="btn-export-json" class="bg-white/20 hover:bg-white/30 text-white py-1 px-2 rounded flex items-center gap-1 border border-white/30" title="Guardar archivo local">💾 <span class="hidden md:inline">Guardar</span></button>
+                    <button onclick="window.print()" class="bg-rescue-blue hover:bg-blue-900 text-white font-bold py-1 px-2 md:px-4 rounded shadow flex items-center gap-1">🖨️ <span class="hidden lg:inline">Imprimir</span></button>
+                    <!-- BOTON NUEVA OPERACIÓN -->
+                    <button id="btn-new-incident" class="bg-red-600 hover:bg-red-700 text-white font-bold py-1 px-2 md:px-4 rounded shadow flex items-center gap-1 border border-red-800" title="Limpiar tablero e iniciar nueva operación GPS">🚨 <span class="hidden lg:inline">Nueva Op.</span></button>
+                </div>
+            </div>
+        </header>
+
+        <main class="flex-1 flex flex-row overflow-hidden relative">
+            
+            <aside class="w-48 md:w-72 bg-white border-r border-gray-200 overflow-y-auto flex flex-col flex-none shadow-lg z-40">
+                <div class="p-2 md:p-4 flex-1">
+                    <h3 class="text-xs md:text-sm font-bold text-rescue-blue uppercase mb-2 border-b-2 border-rescue-orange pb-1">Biblioteca Operativa</h3>
+                    <p class="text-[9px] md:text-xs text-gray-500 mb-2 font-semibold no-print lg:hidden">👆 Toque un ícono y luego toque el mapa para ubicarlo.</p>
+
+                    <div class="space-y-1.5 text-xs md:text-sm" id="resource-library"><div class="resource-item flex items-center gap-2 bg-white p-1.5 rounded border border-slate-200" draggable="true" data-type="Voluntario" data-label="R"><span class="shrink-0 w-8 h-8 flex items-center justify-center rounded" style="background:#0f766e"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7" r="3"/><path d="M5 20v-4a7 7 0 0 1 14 0v4M9 13v7m6-7v7"/></svg></span><span class="font-semibold leading-tight">Rescatista / unidad</span></div><div class="resource-item flex items-center gap-2 bg-white p-1.5 rounded border border-slate-200" draggable="true" data-type="PC" data-label="PC"><span class="shrink-0 w-8 h-8 flex items-center justify-center rounded" style="background:#172D42"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V3h14l-3 4 3 4H5"/></svg></span><span class="font-semibold leading-tight">Puesto de comando</span></div><div class="resource-item flex items-center gap-2 bg-white p-1.5 rounded border border-slate-200" draggable="true" data-type="Base" data-label="B"><span class="shrink-0 w-8 h-8 flex items-center justify-center rounded" style="background:#475569"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 9-8 9 8M5 10v11h14V10M10 21v-7h4v7"/></svg></span><span class="font-semibold leading-tight">Base operativa</span></div><div class="resource-item flex items-center gap-2 bg-white p-1.5 rounded border border-slate-200" draggable="true" data-type="Logistica" data-label="L"><span class="shrink-0 w-8 h-8 flex items-center justify-center rounded" style="background:#475569"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h12v11H3zM15 10h4l3 4v3h-7"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg></span><span class="font-semibold leading-tight">Logística</span></div><div class="resource-item flex items-center gap-2 bg-white p-1.5 rounded border border-slate-200" draggable="true" data-type="Policia" data-label="PT"><span class="shrink-0 w-8 h-8 flex items-center justify-center rounded" style="background:#2563eb"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 8 3v6c0 5-4 8-8 10-4-2-8-5-8-10V6z"/></svg></span><span class="font-semibold leading-tight">Policía / tránsito</span></div><div class="resource-item flex items-center gap-2 bg-white p-1.5 rounded border border-slate-200" draggable="true" data-type="Dron" data-label="UAV"><span class="shrink-0 w-8 h-8 flex items-center justify-center rounded" style="background:#475569"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 5 14 14M19 5 5 19"/><circle cx="5" cy="5" r="3"/><circle cx="19" cy="5" r="3"/><circle cx="5" cy="19" r="3"/><circle cx="19" cy="19" r="3"/><rect x="9" y="9" width="6" height="6" rx="1"/></svg></span><span class="font-semibold leading-tight">Equipo dron</span></div><div class="resource-item flex items-center gap-2 bg-white p-1.5 rounded border border-slate-200" draggable="true" data-type="Ambulancia" data-label="AMB"><span class="shrink-0 w-8 h-8 flex items-center justify-center rounded" style="background:#dc2626"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16M4 12h16" stroke-width="4"/></svg></span><span class="font-semibold leading-tight">Ambulancia</span></div><div class="resource-item flex items-center gap-2 bg-white p-1.5 rounded border border-slate-200" draggable="true" data-type="Bomberos" data-label="F"><span class="shrink-0 w-8 h-8 flex items-center justify-center rounded" style="background:#b45309"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2c2 7 8 8 8 13a8 8 0 0 1-16 0c0-4 3-7 5-9 0 5 3 5 3 5s2-4 0-9Z"/></svg></span><span class="font-semibold leading-tight">Unidad de bomberos</span></div><div class="resource-item flex items-center gap-2 bg-white p-1.5 rounded border border-slate-200" draggable="true" data-type="Rescate" data-label="SAR"><span class="shrink-0 w-8 h-8 flex items-center justify-center rounded" style="background:#0f766e"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/></svg></span><span class="font-semibold leading-tight">Búsqueda y rescate</span></div><div class="resource-item flex items-center gap-2 bg-white p-1.5 rounded border border-slate-200" draggable="true" data-type="Hospital" data-label="H"><span class="shrink-0 w-8 h-8 flex items-center justify-center rounded" style="background:#dc2626"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16M4 12h16" stroke-width="4"/></svg></span><span class="font-semibold leading-tight">Hospital / centro médico</span></div><div class="resource-item flex items-center gap-2 bg-white p-1.5 rounded border border-slate-200" draggable="true" data-type="Triage" data-label="T"><span class="shrink-0 w-8 h-8 flex items-center justify-center rounded" style="background:#b45309"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16M4 12h16" stroke-width="4"/></svg></span><span class="font-semibold leading-tight">Área de triaje</span></div><div class="resource-item flex items-center gap-2 bg-white p-1.5 rounded border border-slate-200" draggable="true" data-type="Evacuacion" data-label="EV"><span class="shrink-0 w-8 h-8 flex items-center justify-center rounded" style="background:#15803d"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h11v18H3zM9 12h13m-5-5 5 5-5 5"/></svg></span><span class="font-semibold leading-tight">Punto de evacuación</span></div><div class="resource-item flex items-center gap-2 bg-white p-1.5 rounded border border-slate-200" draggable="true" data-type="Refugio" data-label="REF"><span class="shrink-0 w-8 h-8 flex items-center justify-center rounded" style="background:#15803d"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 9-8 9 8M5 10v11h14V10M10 21v-7h4v7"/></svg></span><span class="font-semibold leading-tight">Albergue temporal</span></div><div class="resource-item flex items-center gap-2 bg-white p-1.5 rounded border border-slate-200" draggable="true" data-type="Riesgo" data-label="!"><span class="shrink-0 w-8 h-8 flex items-center justify-center rounded" style="background:#dc2626"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 10 18H2zM12 9v5m0 3v1"/></svg></span><span class="font-semibold leading-tight">Zona de peligro</span></div><div class="resource-item flex items-center gap-2 bg-white p-1.5 rounded border border-slate-200" draggable="true" data-type="Reunion" data-label="RP"><span class="shrink-0 w-8 h-8 flex items-center justify-center rounded" style="background:#0f766e"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="7" r="3"/><circle cx="17" cy="8" r="2.5"/><path d="M2 21v-4a6 6 0 0 1 12 0v4m1-8c4-1 7 2 7 5v3"/></svg></span><span class="font-semibold leading-tight">Punto de reunión</span></div><div class="resource-item flex items-center gap-2 bg-white p-1.5 rounded border border-slate-200" draggable="true" data-type="Comunicaciones" data-label="COM"><span class="shrink-0 w-8 h-8 flex items-center justify-center rounded" style="background:#2563eb"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="7" width="12" height="15" rx="2"/><path d="M9 7V2m1 10h4m-4 4h4"/></svg></span><span class="font-semibold leading-tight">Comunicaciones</span></div><div class="resource-item flex items-center gap-2 bg-white p-1.5 rounded border border-slate-200" draggable="true" data-type="Agua" data-label="W"><span class="shrink-0 w-8 h-8 flex items-center justify-center rounded" style="background:#2563eb"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2C9 8 5 12 5 16a7 7 0 0 0 14 0c0-4-4-8-7-14Z"/></svg></span><span class="font-semibold leading-tight">Abastecimiento de agua</span></div><div class="resource-item flex items-center gap-2 bg-white p-1.5 rounded border border-slate-200" draggable="true" data-type="Helipuerto" data-label="HL"><span class="shrink-0 w-8 h-8 flex items-center justify-center rounded" style="background:#475569"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 7v10m8-10v10M8 12h8"/></svg></span><span class="font-semibold leading-tight">Helipuerto</span></div><div class="resource-item flex items-center gap-2 bg-white p-1.5 rounded border border-slate-200" draggable="true" data-type="Acceso" data-label="AC"><span class="shrink-0 w-8 h-8 flex items-center justify-center rounded" style="background:#475569"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h11v18H3zM9 12h13m-5-5 5 5-5 5"/></svg></span><span class="font-semibold leading-tight">Punto de acceso</span></div><div class="resource-item flex items-center gap-2 bg-white p-1.5 rounded border border-slate-200" draggable="true" data-type="Maquinaria" data-label="EQ"><span class="shrink-0 w-8 h-8 flex items-center justify-center rounded" style="background:#b45309"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h12v11H3zM15 10h4l3 4v3h-7"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg></span><span class="font-semibold leading-tight">Maquinaria / equipo</span></div><div class="resource-item flex items-center gap-2 bg-white p-1.5 rounded border border-slate-200" draggable="true" data-type="PMA" data-label="PMA"><span class="shrink-0 w-8 h-8 flex items-center justify-center rounded" style="background:#dc2626"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16M4 12h16" stroke-width="4"/></svg></span><span class="font-semibold leading-tight">Puesto médico avanzado</span></div><div class="resource-item flex items-center gap-2 bg-white p-1.5 rounded border border-slate-200" draggable="true" data-type="Canino" data-label="K9"><span class="shrink-0 w-8 h-8 flex items-center justify-center rounded" style="background:#475569"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/></svg></span><span class="font-semibold leading-tight">Equipo canino</span></div>
+                    </div>
+
+                    <div class="mt-4">
+                        <h3 class="text-xs md:text-sm font-bold text-rescue-blue uppercase mb-2 border-b-2 border-rescue-orange pb-1">Herramientas</h3>
+                        <div class="space-y-2 text-xs md:text-sm">
+                            <div class="flex items-center justify-between">
+                                <label for="color-picker" class="font-semibold">Color:</label>
+                                <input type="color" id="color-picker" value="#0F766E" class="w-8 h-6 md:w-10 md:h-8 p-0 border-0 rounded cursor-pointer">
+                            </div>
+                            <div class="flex items-center justify-between">
+                                <label for="brush-size" class="font-semibold">Grosor:</label>
+                                <input type="range" id="brush-size" min="1" max="20" value="3" class="w-24 md:w-32 accent-rescue-orange">
+                            </div>
+                            <div class="grid grid-cols-2 gap-1 md:gap-2">
+                                <button id="pen-tool" class="tool-btn active-tool p-1 md:p-2 rounded border font-semibold text-[10px] md:text-xs">✏️ Lápiz</button>
+                                <button id="eraser-tool" class="tool-btn p-1 md:p-2 rounded border font-semibold bg-gray-50 text-gray-700 text-[10px] md:text-xs">🧼 Borrar</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="p-2 md:p-4 bg-rescue-light border-t space-y-1.5 md:space-y-2">
+                    <button id="btn-generate-nfc" class="w-full bg-rescue-blue text-white font-bold py-1.5 md:py-2 px-2 rounded text-[10px] md:text-xs shadow hover:bg-blue-800 transition">
+                        🔗 Generar URL NFC
+                    </button>
+                    <div class="flex gap-1 md:gap-2">
+                        <button id="clear-drawings" class="w-1/2 bg-gray-600 text-white font-bold py-1.5 px-1 rounded text-[9px] md:text-xs shadow">Limpiar Trazos</button>
+                        <button id="clear-board" class="w-1/2 bg-red-600 text-white font-bold py-1.5 px-1 rounded text-[9px] md:text-xs shadow">Limpiar Todo</button>
+                    </div>
+                </div>
+            </aside>
+
+            <section class="flex-1 overflow-y-auto p-2 md:p-4 flex flex-col gap-3 md:gap-4 bg-gray-100" id="main-content-area">
+                
+                <div class="section-card relative py-2 px-3 md:p-6">
+                    <div class="flex justify-between items-center border-b-2 border-rescue-orange pb-2">
+                        <h2 class="text-sm md:text-lg font-bold text-rescue-blue">Organización del Incidente (SCI 201)</h2>
+                        <div class="flex items-center gap-2">
+                            <button onclick="document.getElementById('sci201-content').classList.toggle('hidden')" class="bg-rescue-light border border-rescue-orange text-rescue-blue px-2 md:px-3 py-1 rounded text-[10px] md:text-xs font-bold shadow-sm hover:bg-rescue-orange hover:text-white transition no-print">
+                                👁️ Abrir / Cerrar
+                            </button>
+                            <span aria-hidden="true" class="text-sm md:text-xl font-bold text-white bg-slate-800 rounded px-2 py-1">ER</span>
+                        </div>
+                    </div>
+
+                    <div id="sci201-content" class="hidden lg:block mt-3 md:mt-4">
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-2 mb-3 text-xs md:text-sm bg-teal-50 p-3 rounded border border-teal-200">
+<label class="font-semibold">Tipo de organismo<select id="org-type" class="block w-full border rounded p-1 bg-white"><option value="rescue">Organismo de rescate</option><option value="fire">Bomberos</option><option value="civil">Protección civil</option><option value="humanitarian">Organización humanitaria</option><option value="medical">Servicios médicos</option><option value="government">Entidad pública</option><option value="industrial">Brigada empresarial</option><option value="other">Otro / personalizado</option></select></label>
+<label class="font-semibold">Nombre de la entidad<input id="org-name" class="block w-full border rounded p-1" placeholder="Nombre oficial"></label>
+<label class="font-semibold">País / territorio<input id="org-country" class="block w-full border rounded p-1"></label>
+<label class="font-semibold">Nivel territorial<select id="org-level" class="block w-full border rounded p-1"><option value="regional">Región / seccional</option><option value="national">Nacional</option><option value="local">Municipal / local</option><option value="district">Distrito / zona</option><option value="international">Internacional</option><option value="custom">Personalizado</option></select></label>
+<label class="font-semibold">Tipo de unidad<select id="org-unit-type" class="block w-full border rounded p-1"><option value="unit">Unidad / equipo</option><option value="station">Estación / compañía</option><option value="committee">Comité</option><option value="board">Junta</option><option value="branch">Delegación / filial</option><option value="brigade">Brigada</option><option value="taskforce">Fuerza de tarea</option><option value="custom">Personalizado</option></select></label>
+<label class="font-semibold">Estructura personalizada<input id="org-custom" class="block w-full border rounded p-1" placeholder="Ej. coordinación departamental"></label>
+<label class="font-semibold md:col-span-2">Entidades participantes<input id="org-partners" class="block w-full border rounded p-1" placeholder="Organizaciones concurrentes"></label>
+<label class="font-semibold">Comando<select id="org-command" class="block w-full border rounded p-1"><option value="single">Comando único</option><option value="unified">Comando unificado</option></select></label>
+</div><div class="grid grid-cols-1 md:grid-cols-2 gap-2 md:gap-4 text-sm mb-4 bg-orange-50/50 p-2 md:p-3 rounded border border-orange-100">
+                            <div><label class="block text-xs md:text-sm font-bold text-rescue-blue mb-1">Nombre de región / seccional</label><input type="text" id="incidente-seccional" class="w-full p-1.5 md:p-2 border border-gray-300 rounded focus:ring-rescue-orange outline-none text-xs md:text-sm"></div>
+                            <div><label class="block text-xs md:text-sm font-bold text-rescue-blue mb-1">Nombre de junta / comité / unidad</label><input type="text" id="incidente-junta" class="w-full p-1.5 md:p-2 border border-gray-300 rounded focus:ring-rescue-orange outline-none text-xs md:text-sm"></div>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-4 gap-2 md:gap-4 text-xs md:text-sm mb-4">
+                            <div class="md:col-span-2"><label class="block font-bold text-gray-700 mb-1">Nombre del Incidente</label><input type="text" id="incidente-nombre" class="w-full p-1.5 md:p-2 border border-gray-300 rounded focus:ring-rescue-orange outline-none"></div>
+                            <div class="md:col-span-2"><label class="block font-bold text-rescue-blue mb-1">Elaborado por (Responsable)</label><input type="text" id="incidente-responsable" class="w-full p-1.5 md:p-2 border border-rescue-orange bg-orange-50 rounded font-semibold outline-none"></div>
+                            <div class="md:col-span-2 grid grid-cols-2 gap-2">
+                                <div><label class="block font-bold text-gray-700 mb-1">Inicio Periodo</label><input type="datetime-local" id="incidente-inicio" class="w-full p-1.5 border border-gray-300 rounded outline-none text-[10px] md:text-sm"></div>
+                                <div><label class="block font-bold text-gray-700 mb-1">Fin Periodo</label><input type="datetime-local" id="incidente-fin" class="w-full p-1.5 border border-gray-300 rounded outline-none text-[10px] md:text-sm"></div>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 md:gap-4">
+                            <div class="bg-gray-50 p-2 md:p-3 rounded border border-gray-200 shadow-inner">
+                                <div class="flex justify-between items-center mb-2 border-b border-gray-300 pb-1">
+                                    <label class="block text-sm font-bold text-gray-800">Staff de Comando</label>
+                                    <span class="text-[10px] text-gray-500 font-bold no-print">Aplica</span>
+                                </div>
+                                <div class="grid grid-cols-1 gap-2 text-[10px] md:text-xs" id="staff-inputs">
+                                    <div class="flex items-center gap-1 md:gap-2"><input type="checkbox" checked disabled class="w-3 h-3 md:w-4 md:h-4 accent-rescue-orange opacity-50"><span class="w-1/3 font-bold text-rescue-blue">Comandante: *</span><input type="text" id="staff-comandante" class="w-2/3 p-1 md:p-1.5 border border-gray-300 rounded outline-none bg-white" placeholder="Ej. Juan Pérez"></div>
+                                    <div class="flex items-center gap-1 md:gap-2"><input type="checkbox" id="chk-seguridad" checked class="w-3 h-3 md:w-4 md:h-4 toggle-checkbox accent-rescue-orange no-print" onchange="toggleRoleInput(this)"><span class="w-1/3 font-semibold text-gray-700">Seguridad:</span><input type="text" id="staff-seguridad" class="w-2/3 p-1 md:p-1.5 border border-gray-300 rounded outline-none bg-white"></div>
+                                    <div class="flex items-center gap-1 md:gap-2"><input type="checkbox" id="chk-informacion" checked class="w-3 h-3 md:w-4 md:h-4 toggle-checkbox accent-rescue-orange no-print" onchange="toggleRoleInput(this)"><span class="w-1/3 font-semibold text-gray-700">Información:</span><input type="text" id="staff-informacion" class="w-2/3 p-1 md:p-1.5 border border-gray-300 rounded outline-none bg-white"></div>
+                                    <div class="flex items-center gap-1 md:gap-2"><input type="checkbox" id="chk-enlace" checked class="w-3 h-3 md:w-4 md:h-4 toggle-checkbox accent-rescue-orange no-print" onchange="toggleRoleInput(this)"><span class="w-1/3 font-semibold text-gray-700">Enlace:</span><input type="text" id="staff-enlace" class="w-2/3 p-1 md:p-1.5 border border-gray-300 rounded outline-none bg-white"></div>
+                                </div>
+                            </div>
+
+                            <div class="bg-gray-50 p-2 md:p-3 rounded border border-gray-200 shadow-inner">
+                                <div class="flex justify-between items-center mb-2 border-b border-gray-300 pb-1">
+                                    <label class="block text-sm font-bold text-gray-800">Staff General (Secciones)</label>
+                                    <span class="text-[10px] text-gray-500 font-bold no-print">Aplica</span>
+                                </div>
+                                <div class="grid grid-cols-1 gap-2 text-[10px] md:text-xs" id="secciones-inputs">
+                                    <div class="flex items-center gap-1 md:gap-2"><input type="checkbox" id="chk-operaciones" checked class="w-3 h-3 md:w-4 md:h-4 toggle-checkbox accent-rescue-orange no-print" onchange="toggleRoleInput(this)"><span class="w-1/3 font-semibold text-gray-700">Operaciones:</span><input type="text" id="sec-operaciones" class="w-2/3 p-1 md:p-1.5 border border-gray-300 rounded outline-none bg-white"></div>
+                                    <div class="flex items-center gap-1 md:gap-2"><input type="checkbox" id="chk-planificacion" checked class="w-3 h-3 md:w-4 md:h-4 toggle-checkbox accent-rescue-orange no-print" onchange="toggleRoleInput(this)"><span class="w-1/3 font-semibold text-gray-700">Planificación:</span><input type="text" id="sec-planificacion" class="w-2/3 p-1 md:p-1.5 border border-gray-300 rounded outline-none bg-white"></div>
+                                    <div class="flex items-center gap-1 md:gap-2"><input type="checkbox" id="chk-logistica" checked class="w-3 h-3 md:w-4 md:h-4 toggle-checkbox accent-rescue-orange no-print" onchange="toggleRoleInput(this)"><span class="w-1/3 font-semibold text-gray-700">Logística:</span><input type="text" id="sec-logistica" class="w-2/3 p-1 md:p-1.5 border border-gray-300 rounded outline-none bg-white"></div>
+                                    <div class="flex items-center gap-1 md:gap-2"><input type="checkbox" id="chk-admin" checked class="w-3 h-3 md:w-4 md:h-4 toggle-checkbox accent-rescue-orange no-print" onchange="toggleRoleInput(this)"><span class="w-1/3 font-semibold text-gray-700">Admin/Finanz:</span><input type="text" id="sec-admin" class="w-2/3 p-1 md:p-1.5 border border-gray-300 rounded outline-none bg-white"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="bg-gray-50 p-2 rounded border border-gray-200 flex flex-col mt-3 md:mt-4">
+                            <div class="flex justify-between items-center mb-2 border-b border-gray-300 pb-1">
+                                <label class="block text-sm font-bold text-gray-800">Recursos: Grupos y Fuerzas de Tarea</label>
+                                <button onclick="addGroup()" class="bg-rescue-blue text-white px-2 py-1 rounded text-[10px] font-bold no-print shadow hover:bg-blue-800">+ Añadir Grupo</button>
+                            </div>
+                            <p class="text-[10px] text-rescue-orange font-bold italic mb-2">Registre el personal asignado. Active una sala GPS o incorpore coordenadas manualmente.</p>
+                            <div id="grupos-container" class="space-y-2 flex-1 max-h-40 overflow-y-auto pr-1">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="section-card flex-1 min-h-[350px] md:min-h-[500px] flex flex-col p-0 overflow-hidden border-2 border-gray-300 relative group">
+                    <div class="bg-gray-200 flex justify-between items-center border-b border-gray-300 no-print">
+                        <div class="flex">
+                            <button id="tab-canvas-btn" class="px-3 md:px-6 py-2 md:py-3 font-bold text-[10px] md:text-sm text-rescue-blue bg-white border-t-4 border-rescue-orange text-center">✏️ Pizarra Local</button>
+                            <button id="tab-map-btn" class="px-3 md:px-6 py-2 md:py-3 font-bold text-[10px] md:text-sm text-gray-600 hover:bg-gray-100 border-t-4 border-transparent flex items-center justify-center gap-1">
+                                🌍 Mapa GPS <span class="bg-red-500 text-white text-[8px] px-1 rounded-full animate-pulse shadow">Manual</span>
+                            </button>
+                        </div>
+                        <button id="quick-map-upload-btn" class="bg-rescue-orange hover:bg-orange-600 text-white px-2 md:px-3 py-1.5 md:py-2 m-1 md:m-1.5 rounded text-[10px] md:text-xs font-bold shadow flex items-center gap-1 transition">
+                            📷 Cargar Plano (Fondo)
+                        </button>
+                    </div>
+
+                    <div id="canvas-container" class="relative w-full flex-1 bg-gray-100 overflow-hidden outline-none" tabindex="0">
+                        <canvas id="map-canvas" class="absolute top-0 left-0 w-full h-full"></canvas>
+                        <canvas id="grid-canvas" class="absolute top-0 left-0 w-full h-full pointer-events-none"></canvas>
+                        <canvas id="objects-canvas" class="absolute top-0 left-0 w-full h-full pointer-events-none"></canvas>
+                        <canvas id="drawing-canvas" class="absolute top-0 left-0 w-full h-full" style="touch-action: none;"></canvas>
+                        <div class="absolute inset-0 flex items-center justify-center pointer-events-none opacity-50 hidden group-focus-within:flex" id="paste-hint">
+                            <span class="bg-black text-white px-4 py-2 rounded-full text-xs font-bold">Puede pegar (Ctrl+V) una imagen aquí</span>
+                        </div>
+                    </div>
+
+                    <div id="leaflet-container" class="relative w-full flex-1 hidden">
+                        <div id="mapid" class="absolute top-0 left-0 w-full h-full z-10"></div>
+                        <div class="absolute bottom-4 left-4 z-[400] bg-white p-2 rounded shadow text-xs border border-rescue-orange w-56 max-w-[250px] flex flex-col">
+                            <h4 class="font-bold text-rescue-blue mb-1 text-[10px] md:text-xs border-b border-gray-200 pb-1">Unidades Conectadas</h4>
+                            <p id="map-connection-status" class="text-[9px] text-red-500 font-bold mb-1 hidden">Modo manual · sin sincronización remota</p>
+                            <div class="no-print"><button id="enable-live" class="bg-teal-700 text-white rounded w-full p-1 mb-2">Activar sala GPS</button><input id="manual-name" class="border rounded w-full p-1" placeholder="Indicativo"><input id="manual-coord" class="border rounded w-full p-1 mt-1" placeholder="Latitud, longitud"><button id="manual-add" class="bg-rescue-blue text-white rounded w-full p-1 mt-1">Añadir posición manual</button></div><ul id="live-users-list" class="text-gray-600 max-h-32 overflow-y-auto list-none text-[9px] md:text-xs">
+                                <li class="text-gray-400 italic mt-1">Sin posiciones registradas</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="section-card py-2 px-3 md:p-6">
+                    <div class="flex justify-between items-center mb-3 border-b-2 border-rescue-orange pb-2">
+                        <h2 class="text-sm md:text-lg font-bold text-rescue-blue">Plan de Acción: Objetivos (SCI 202)</h2>
+                        <button onclick="addObjective()" class="bg-rescue-orange text-white px-2 py-1 md:px-3 md:py-1 rounded text-[10px] md:text-xs font-bold shadow no-print">+ Objetivo</button>
+                    </div>
+                    <div id="objetivos-container" class="space-y-3">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 md:gap-4 mb-4">
+                    <div class="section-card py-2 px-3 md:p-6">
+                        <div class="flex justify-between items-center mb-2 md:mb-4 border-b-2 border-red-500 pb-2">
+                            <h2 class="text-sm md:text-lg font-bold text-red-700">Registro de pacientes / Triage</h2>
+                            <button onclick="addPatientRow()" class="bg-red-50 text-red-700 border border-red-200 px-2 py-1 rounded text-[10px] md:text-xs font-bold no-print shadow-sm">+ Herido</button>
+                        </div>
+                        <div class="table-container overflow-x-auto max-h-60">
+                            <table class="w-full text-xs md:text-sm text-left text-gray-600">
+                                <thead class="uppercase bg-gray-50 sticky top-0">
+                                    <tr>
+                                        <th class="px-1 md:px-2 py-1 md:py-2">Nombre</th>
+                                        <th class="px-1 md:px-2 py-1 md:py-2 w-20 md:w-24">Identificación</th>
+                                        <th class="px-1 md:px-2 py-1 md:py-2">Condición</th>
+                                        <th class="px-1 md:px-2 py-1 md:py-2 w-20 md:w-24">Triage</th>
+                                        <th class="px-1 md:px-2 py-1 md:py-2">Traslado</th>
+                                        <th class="w-6 no-print"></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="sci207-body"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="section-card py-2 px-3 md:p-6">
+                        <div class="flex justify-between items-center mb-2 md:mb-4 border-b-2 border-rescue-blue pb-2">
+                            <h2 class="text-sm md:text-lg font-bold text-rescue-blue">Bitácora de actividades</h2>
+                            <button onclick="addLogEntry()" class="bg-blue-50 text-rescue-blue border border-blue-200 px-2 py-1 rounded text-[10px] md:text-xs font-bold no-print shadow-sm">+ Evento</button>
+                        </div>
+                        <div class="table-container overflow-x-auto max-h-60">
+                            <table class="w-full text-xs md:text-sm text-left text-gray-600">
+                                <thead class="uppercase bg-gray-50 sticky top-0">
+                                    <tr><th class="px-1 md:px-2 py-1 md:py-2 w-16 md:w-20">Hora</th><th class="px-1 md:px-2 py-1 md:py-2">Actividad</th><th class="px-1 md:px-2 py-1 md:py-2">Responsable</th><th class="w-6 no-print"></th></tr>
+                                </thead>
+                                <tbody id="sci211-body"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="section-card py-2 px-3 md:p-6 mb-8">
+                    <div class="flex justify-between items-center mb-2 md:mb-4 border-b-2 border-rescue-blue pb-2">
+                        <h2 class="text-sm md:text-lg font-bold text-rescue-blue">Registro Fotográfico y Evidencias</h2>
+                        <button id="btn-take-photo" onclick="document.getElementById('evidence-upload').click()" class="bg-rescue-orange hover:bg-orange-600 text-white px-3 py-1.5 md:py-2 rounded text-[10px] md:text-xs font-bold shadow-sm flex items-center gap-1 transition no-print">
+                            📸 Tomar / Subir Foto
+                        </button>
+                    </div>
+                    <div id="evidences-container" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                    </div>
+                    <p id="no-evidences-msg" class="text-center text-xs text-gray-400 italic py-4">Aún no hay fotografías registradas.</p>
+                </div>
+
+            </section>
+        </main>
+    </div>
+
+    <!-- Modales -->
+    <div id="volunteer-modal" class="hidden fixed inset-0 z-[250] bg-black/60 flex items-center justify-center p-4">
+        <div class="bg-white rounded-lg shadow-xl p-6 w-full max-w-sm border-t-4 border-rescue-orange">
+            <h3 class="text-lg font-bold text-rescue-blue mb-2">Asignar Unidad a Ubicación</h3>
+            <p class="text-xs text-gray-600 mb-4">Seleccione el voluntario del listado operativo o ingrese uno nuevo.</p>
+            <label class="block text-xs font-bold text-gray-700 mb-1">Voluntario / Grupo:</label>
+            <select id="vol-modal-select" class="w-full p-2 border border-gray-300 rounded mb-2 text-sm outline-none focus:border-rescue-orange"></select>
+            <input type="text" id="vol-modal-custom-input" class="hidden w-full p-2 border border-gray-300 rounded mb-4 text-sm outline-none focus:border-rescue-orange" placeholder="Escriba el nombre o indicativo...">
+            <div class="flex justify-end gap-2 mt-4">
+                <button id="btn-cancel-vol" class="px-3 py-1.5 bg-gray-200 hover:bg-gray-300 text-gray-800 rounded text-sm font-bold transition">Cancelar</button>
+                <button id="btn-confirm-vol" class="px-3 py-1.5 bg-rescue-orange hover:bg-orange-600 text-white rounded text-sm font-bold shadow transition">Ubicar en Mapa</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="nfc-modal" class="hidden fixed inset-0 z-[200] bg-black/60 flex items-center justify-center p-4">
+        <div class="bg-white rounded-lg shadow-xl p-6 w-full max-w-md border-t-4 border-rescue-blue">
+            <h3 class="text-xl font-bold text-rescue-blue mb-4">Generar Enlace para Tag NFC</h3>
+            <p class="text-sm text-gray-600 mb-4">Grabe este enlace en una etiqueta NFC o compártalo con la unidad autorizada. Con sala GPS activa, el enlace permite compartir su posición.</p>
+            <label class="block text-sm font-bold text-gray-700 mb-1">Indicativo de la Unidad:</label>
+            <input type="text" id="nfc-vol-name" class="w-full p-2 border border-gray-300 rounded mb-4 focus:border-rescue-orange outline-none" placeholder="Ej. Escuadra Alfa">
+            <div class="bg-blue-50 border-l-4 border-rescue-blue p-2 mb-4 text-xs text-rescue-blue">
+                <strong>Clave de Sala:</strong> Con GPS activo, genere el enlace con Copiar URL. Es privado: no lo publique. Sin servidor funciona el GPS manual.
+            </div>
+            <textarea id="nfc-url-output" class="w-full p-2 bg-gray-100 border border-gray-300 rounded text-xs text-gray-500 mb-4" rows="3" readonly></textarea>
+            <div class="flex justify-end gap-2">
+                <button id="btn-close-nfc" class="px-4 py-2 bg-gray-200 text-gray-800 hover:bg-gray-300 rounded font-bold transition">Cerrar</button>
+                <button id="btn-copy-nfc" class="px-4 py-2 bg-rescue-orange text-white hover:bg-orange-600 rounded font-bold transition shadow">Copiar URL</button>
+            </div>
+        </div>
+    </div>
+
+    <input type="file" id="evidence-upload" accept="image/*" capture="environment" class="hidden no-print">
+
+    <!-- Scripts -->
+    <script type="module">
+        // Edición independiente: sin conexión al servidor original.
+        const escapeHTML = (str) => {
+            if (str === null || str === undefined) return '';
+            return String(str).replace(/[&<>'"]/g, tag => ({'&': '&amp;','<': '&lt;','>': '&gt;',"'": '&#39;','"': '&quot;'}[tag] || tag));
+        };
+
+        // ============================================================================
+        // LÓGICA DE SALAS SITUACIONALES VIRTUALES (MULTI-TENANCY POR URL)
+        // ============================================================================
+        const urlParams = new URLSearchParams(window.location.search);
+        const isTrackerMode = escapeHTML(urlParams.get('tracker')) === 'true';
+        let currentIncidentRoomId = escapeHTML(urlParams.get('incident'));
+        
+        // Si es el Puesto de Mando (no tracker) y NO tiene ID de incidente en la URL, se crea una sala nueva automáticamente
+        if (!isTrackerMode && !currentIncidentRoomId) {
+            // Genera un código único tipo ER-A1B2C
+            currentIncidentRoomId = 'ER-' + Math.random().toString(36).substr(2, 5).toUpperCase();
+            
+            // Actualiza la barra de direcciones sin recargar la página
+            const newUrl = new URL(window.location.href); newUrl.searchParams.set('incident',currentIncidentRoomId);
+            window.history.replaceState({path: newUrl}, '', newUrl);
+        }
+
+        // Variable global legacy para el botón NFC
+        window.currentSessionId = currentIncidentRoomId;
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            
+            const volunteerName = (urlParams.get('name') || 'Voluntario Anónimo').slice(0,100);
+
+            if (isTrackerMode) {
+                document.getElementById('orientation-warning').style.setProperty('display','none','important');
+                document.getElementById('tracker-mode-ui').classList.remove('hidden');
+                document.getElementById('command-center-ui').classList.add('hidden');
+                document.getElementById('tracker-volunteer-name').innerText = `Unidad: ${volunteerName}`;
+            } else {
+                // Mostrar el código de sala en el PMU
+                document.getElementById('room-id-display').innerText = currentIncidentRoomId;
+            }
+
+            function showConnError(msg) {
+                const el = document.getElementById('map-connection-status');
+                if(el) { el.classList.remove('hidden'); el.innerText = msg; }
+            }
+
+            let db, auth, appId;
+            showConnError("Modo manual · sin sincronización remota");
+            // GESTIÓN DEL TRACKER (Celular del voluntario)
+            let watchId = null;
+            const giantBtn = document.getElementById('giant-start-btn');
+            const ring = document.getElementById('gps-status-ring');
+            const accuracyInfo = document.getElementById('gps-accuracy-info');
+            const tapInstruction = document.getElementById('tap-instruction');
+            const offlinePanel = document.getElementById('offline-panel');
+            const coordDisplay = document.getElementById('coord-display');
+            const syncStatus = document.getElementById('sync-status');
+            const btnCopyCoords = document.getElementById('btn-copy-coords');
+            const btnWaCoords = document.getElementById('btn-wa-coords');
+            const btnStopGps = document.getElementById('btn-stop-gps');
+
+            if(isTrackerMode && giantBtn) {
+                const startTracking = () => {
+                    if(watchId === null) {
+                        giantBtn.style.display = 'none'; 
+                        tapInstruction.style.display = 'none'; 
+                        accuracyInfo.classList.remove('hidden');
+                        btnStopGps.classList.remove('hidden');
+                        accuracyInfo.innerText = "Solicitando permiso GPS (Alta Precisión)...";
+                        
+                        if ("geolocation" in navigator) {
+                            watchId = navigator.geolocation.watchPosition(async (position) => {
+                                const lat = position.coords.latitude;
+                                const lng = position.coords.longitude;
+                                const acc = Math.round(position.coords.accuracy);
+                                
+                                ring.classList.add('text-green-400'); ring.classList.remove('text-white');
+                                accuracyInfo.innerText = `Precisión GPS: ±${acc} metros`;
+                                accuracyInfo.className = "text-xs mb-4 font-mono bg-black/40 px-3 py-1 rounded-full z-10 " + 
+                                    (acc < 15 ? 'text-green-300' : (acc < 50 ? 'text-yellow-300' : 'text-red-400'));
+
+                                offlinePanel.classList.remove('hidden');
+                                coordDisplay.innerText = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+                                
+                                const waMsg = encodeURIComponent(document.documentElement.lang==='en'?`*ECORESCUE*\nUnit: ${volunteerName}\nLocation: https://maps.google.com/?q=${lat},${lng}\nAccuracy: ±${acc}m`:`*ECORESCUE*\nUnidad: ${volunteerName}\nUbicación: https://maps.google.com/?q=${lat},${lng}\nPrecisión: ±${acc}m`);
+                                btnWaCoords.href = `https://wa.me/?text=${waMsg}`;
+
+                                btnCopyCoords.onclick = () => {
+                                    navigator.clipboard.writeText(`${lat.toFixed(5)}, ${lng.toFixed(5)}`);
+                                    btnCopyCoords.innerText = "✅ ¡Copiado!";
+                                    setTimeout(() => btnCopyCoords.innerText = "📋 Copiar", 2000);
+                                };
+
+                                const sent=await window.ERLive.publish(lat,lng,acc);
+                                if(sent!==null)syncStatus.textContent=sent?(document.documentElement.lang==='en'?'GPS shared with command center':'GPS compartido con el puesto de comando'):(document.documentElement.lang==='en'?'GPS local · share coordinates manually':'GPS local · comparta coordenadas manualmente');
+                            }, (err) => { 
+                                alert(err.code === 1 ? "⚠️ Debe 'Permitir' el acceso a la ubicación en su celular." : "Error GPS: " + escapeHTML(err.message));
+                                giantBtn.style.display = 'block'; 
+                                tapInstruction.style.display = 'block';
+                                btnStopGps.classList.add('hidden');
+                                tapInstruction.innerText = "REINTENTAR GPS";
+                                navigator.geolocation.clearWatch(watchId); watchId = null;
+                            }, { enableHighAccuracy: true, maximumAge: 0, timeout: 27000 });
+                        } else { alert("Su navegador no soporta tecnología GPS."); }
+                    }
+                };
+
+                giantBtn.addEventListener('click', startTracking);
+
+                btnStopGps.addEventListener('click', async () => {
+                    if(watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+                    await window.ERLive.stop();
+                    document.getElementById('tracker-mode-ui').innerHTML = `
+                        <div class="text-white text-center p-6 flex flex-col items-center">
+                            <h2 class="text-3xl font-bold mb-4 text-red-400">🛑 GPS desactivado</h2>
+                            <p class="text-lg">Su GPS ha sido apagado.<br>Ya no obtiene su ubicación.</p>
+                            <p class="text-sm text-gray-300 mt-6">Puede cerrar esta pestaña.</p>
+                        </div>
+                    `;
+                });
+            }
+
+            if (isTrackerMode) return;
+
+            window.getAvailableVolunteers = () => {
+                const names = new Set(Array.from(document.querySelectorAll('.member-badge-text')).map(b => b.innerText.trim()));
+                
+                const checkAndAdd = (inputId, chkId) => {
+                    const inp = document.getElementById(inputId);
+                    const chk = chkId ? document.getElementById(chkId) : null;
+                    if (inp && inp.value.trim() !== '' && inp.value.trim() !== 'N/A' && (!chk || chk.checked)) {
+                        names.add(inp.value.trim());
+                    }
+                };
+
+                checkAndAdd('staff-comandante'); 
+                checkAndAdd('staff-seguridad', 'chk-seguridad');
+                checkAndAdd('staff-informacion', 'chk-informacion');
+                checkAndAdd('staff-enlace', 'chk-enlace');
+                checkAndAdd('sec-operaciones', 'chk-operaciones');
+                checkAndAdd('sec-planificacion', 'chk-planificacion');
+                checkAndAdd('sec-logistica', 'chk-logistica');
+                checkAndAdd('sec-admin', 'chk-admin');
+
+                return [...names].filter(n => n !== '');
+            };
+
+            window.toggleRoleInput = (chk) => {
+                const inp = chk.parentElement.querySelector('input[type="text"]');
+                if(chk.checked) { inp.disabled = false; inp.classList.replace('bg-gray-200','bg-white'); if(inp.value==='N/A') inp.value=''; } 
+                else { inp.disabled = true; inp.classList.replace('bg-white','bg-gray-200'); inp.value='N/A'; }
+            };
+
+            window.updateObjectiveTime = (sel) => {
+                sel.closest('.objective-item').querySelector('.obj-time').innerText = new Date().toTimeString().substring(0,5); 
+                sel.className = "obj-status w-full p-1.5 border rounded text-[10px] md:text-sm outline-none font-bold transition-colors " + 
+                    (sel.value === 'Cumplido' ? 'bg-green-100 text-green-800 border-green-300' : 
+                     sel.value === 'No Cumplido' ? 'bg-red-100 text-red-800 border-red-300' : 
+                     sel.value === 'En Curso' ? 'bg-blue-100 text-blue-800 border-blue-300' : 'bg-gray-50 border-gray-300 text-gray-700');
+            };
+            window.addObjective = (data = null) => {
+                const safeDesc = data ? escapeHTML(data.desc) : '';
+                const safeTactics = data ? escapeHTML(data.tactics) : '';
+                const safeTime = data ? escapeHTML(data.time) : '--:--';
+
+                const div = document.createElement('div'); div.className = "bg-white p-2 md:p-3 rounded border border-gray-300 shadow-sm objective-item relative";
+                div.innerHTML = `
+                    <button onclick="this.parentElement.remove()" class="absolute top-1 right-2 text-red-500 hover:text-red-700 font-bold no-print text-lg leading-none">&times;</button>
+                    <div class="grid grid-cols-1 md:grid-cols-12 gap-2 md:gap-3 mb-2">
+                        <div class="md:col-span-7"><label class="text-[10px] md:text-xs font-bold text-rescue-blue">Descripción del Objetivo</label><input type="text" class="obj-desc w-full p-1 border border-gray-300 rounded text-xs md:text-sm outline-none focus:border-rescue-orange" value="${safeDesc}"></div>
+                        <div class="md:col-span-3"><label class="text-[10px] md:text-xs font-bold text-gray-600">Estado</label><select class="obj-status w-full p-1 border border-gray-300 rounded text-xs md:text-sm outline-none bg-gray-50 text-gray-700 font-bold" onchange="updateObjectiveTime(this)"><option value="Planeado">🗓️ Planeado</option><option value="En Curso">⏳ En Curso</option><option value="Cumplido">✅ Cumplido</option><option value="No Cumplido">❌ Cancelado</option></select></div>
+                        <div class="md:col-span-2 flex flex-col justify-center items-center"><label class="text-[9px] md:text-[10px] font-bold text-gray-500">Últ. Modif.</label><span class="obj-time text-[10px] md:text-xs font-mono text-center bg-gray-100 px-2 py-1 rounded border min-w-[50px]">${safeTime}</span></div>
+                    </div>
+                    <div class="pl-2 border-l-4 border-rescue-orange mt-1 bg-orange-50/50 p-1.5 rounded-r"><label class="text-[10px] md:text-xs font-bold text-gray-800">↳ Táctica Asignada</label><textarea class="obj-tactics w-full p-1 border border-orange-200 rounded text-[10px] md:text-xs outline-none bg-white mt-1 focus:border-rescue-orange" rows="2">${safeTactics}</textarea></div>
+                `;
+                if (data && data.status) { const sel = div.querySelector('.obj-status'); sel.value = escapeHTML(data.status); updateObjectiveTime(sel); div.querySelector('.obj-time').innerText = safeTime; }
+                document.getElementById('objetivos-container').appendChild(div);
+            };
+
+            window.addGroup = (data = null) => {
+                const div = document.createElement('div'); div.className = "bg-white p-2 rounded border border-gray-200 group-item relative text-xs mb-2 shadow-sm";
+                let memHTML = ''; 
+                if (data && Array.isArray(data.members)) {
+                    data.members.forEach(m => {
+                        const safeM = escapeHTML(m);
+                        memHTML += `<span class="inline-flex items-center gap-1 bg-rescue-blue text-white text-[9px] md:text-[10px] px-1.5 py-0.5 md:py-1 rounded-full mr-1 mb-1 cursor-pointer hover:bg-orange-500 transition-colors" onclick="openNFCModalFor(this.querySelector('.member-badge-text').textContent)" title="Generar GPS NFC para ${safeM}"><span class="member-badge-text">${safeM}</span><button type="button" onclick="this.parentElement.remove(); event.stopPropagation();" class="hover:text-red-300 font-bold ml-1 px-1">&times;</button></span>`;
+                    });
+                }
+                const safeName = data ? escapeHTML(data.name) : '';
+                
+                div.innerHTML = `
+                    <button onclick="this.parentElement.remove()" class="absolute top-1 right-1 text-red-500 font-bold no-print text-base leading-none">&times;</button>
+                    <div class="flex gap-1 mb-1 pr-4">
+                        <select class="grp-type p-1 border border-gray-300 rounded outline-none bg-gray-50 w-1/3 font-semibold text-rescue-blue text-[10px] md:text-xs">
+                            <option value="Grupo">Grupo</option>
+                            <option value="Fuerza Tarea">Fuerza Tarea</option>
+                            <option value="Equipo">Eq. Intervención</option>
+                        </select>
+                        <input type="text" class="grp-name w-2/3 p-1 border border-gray-300 rounded outline-none text-[10px] md:text-xs" placeholder="Indicativo (Ej. Alfa 1)" value="${safeName}">
+                    </div>
+                    <div class="border border-gray-300 rounded p-1 bg-white">
+                        <div class="members-list flex flex-wrap min-h-[15px]">${memHTML}</div>
+                        <input type="text" class="member-input w-full text-[10px] md:text-xs p-1 outline-none border-t border-dashed border-gray-200 mt-1" placeholder="Nombre + Enter (Clic en el nombre creado para generar NFC)">
+                    </div>
+                `;
+                if (data && data.type) div.querySelector('.grp-type').value = escapeHTML(data.type);
+                
+                const inputEl = div.querySelector('.member-input');
+                inputEl.addEventListener('keydown', function(e) {
+                    if(e.key === 'Enter') {
+                        e.preventDefault();
+                        const v = this.value.trim();
+                        if(v) {
+                            const safeV = escapeHTML(v);
+                            this.previousElementSibling.innerHTML += `<span class="inline-flex items-center gap-1 bg-rescue-blue text-white text-[9px] md:text-[10px] px-1.5 py-0.5 md:py-1 rounded-full mr-1 mb-1 cursor-pointer hover:bg-orange-500 transition-colors" onclick="openNFCModalFor(this.querySelector('.member-badge-text').textContent)" title="Generar GPS NFC para ${safeV}"><span class="member-badge-text">${safeV}</span><button type="button" onclick="this.parentElement.remove(); event.stopPropagation();" class="hover:text-red-300 font-bold ml-1 px-1">&times;</button></span>`;
+                            this.value = '';
+                        }
+                    }
+                });
+
+                document.getElementById('grupos-container').appendChild(div);
+            };
+
+            window.openNFCModalFor = (name) => {
+                document.getElementById('nfc-modal').classList.remove('hidden');
+                const nameInput = document.getElementById('nfc-vol-name');
+                nameInput.value = name;
+                nameInput.dispatchEvent(new Event('input')); 
+            };
+
+            addObjective(); addGroup();
+
+            let mymap; let volunteerMarkers = {};
+            let isMapCentered = false; 
+            let latestLocations = {};
+            let locationUpdateInterval = null;
+            
+            function initLeafletMap() {
+                if(mymap) { mymap.invalidateSize(); renderManualPositions(); return; }
+                mymap = L.map('mapid').setView([15, 0], 2); 
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(mymap); renderManualPositions();
+            }
+
+            const manualPositions = [];
+            const manualLayers = []; let livePositions=[]; window.erRenderPositions=(p)=>{livePositions=p;renderManualPositions();};
+            function renderManualPositions() {
+                if(!mymap) return;
+                manualLayers.forEach(layer=>mymap.removeLayer(layer)); manualLayers.length=0;
+                const list=document.getElementById('live-users-list'); list.replaceChildren();
+                const combined=[...manualPositions.map((p,i)=>({...p,manual:i})),...livePositions]; combined.forEach((p,i)=>{
+                    const marker=L.marker([p.lat,p.lng]).addTo(mymap);
+                    const label=document.createElement('span'); label.textContent=p.name+(p.timestamp?' · GPS '+new Date(p.timestamp).toLocaleTimeString():' · Manual'); marker.bindPopup(label);
+                    manualLayers.push(marker);
+                    const li=document.createElement('li'); li.className='py-1 border-b';
+                    const name=document.createElement('span'); name.textContent=p.name+' · '+p.lat.toFixed(5)+', '+p.lng.toFixed(5)+(p.timestamp?' · '+Math.floor((Date.now()-p.timestamp)/1000)+'s':' · Manual');
+                    const btn=document.createElement('button'); btn.textContent=' ×'; btn.setAttribute('aria-label','Eliminar posición'); btn.onclick=async()=>{if(p.manual!==undefined){manualPositions.splice(p.manual,1);renderManualPositions();}else if(confirm('¿Revocar acceso GPS de esta unidad?')){try{await window.ERLive.revoke(p.id);}catch(e){alert('No se pudo revocar el acceso.');}}};
+                    li.append(name,btn);list.append(li);
+                });
+            }
+            document.getElementById('manual-add').onclick=()=>{
+                const name=document.getElementById('manual-name').value.trim();
+                const parts=document.getElementById('manual-coord').value.split(',').map(v=>v.trim());
+                const [lat,lng]=parts.map(Number);
+                if(!name||parts.length!==2||parts.some(v=>!v)||!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180){alert('Introduzca un indicativo y coordenadas válidas.');return;}
+                manualPositions.push({name,lat,lng});initLeafletMap();renderManualPositions();mymap.setView([lat,lng],15);
+                document.getElementById('manual-name').value='';document.getElementById('manual-coord').value='';
+            };
+            // BOTÓN DE NUEVA OPERACIÓN: La solución más limpia es recargar la página sin parámetros, 
+            // lo que forzará al sistema a generar una nueva sala limpia inmediatamente.
+            document.getElementById('btn-new-incident').addEventListener('click', () => {
+                if(confirm('⚠️ ¿ATENCIÓN: Está seguro de iniciar una NUEVA OPERACIÓN?\n\nEsto recargará el tablero creando una "Sala Virtual" completamente nueva y aislada. Deberá enviar los nuevos enlaces GPS a su personal.')) {
+                    // Recargar quitando el ?incident= actual. Al volver a cargar, el JS creará uno nuevo automático.
+                    const next=new URL(window.location.href);next.searchParams.delete('incident');next.searchParams.delete('tracker');next.searchParams.delete('name');window.location.href=next.toString();
+                }
+            });
+
+            document.getElementById('tab-canvas-btn').addEventListener('click', function() { this.classList.replace('text-gray-600','text-rescue-blue'); this.classList.replace('bg-transparent','bg-white'); this.classList.replace('border-transparent','border-rescue-orange'); document.getElementById('tab-map-btn').classList.replace('text-rescue-blue','text-gray-600'); document.getElementById('tab-map-btn').classList.replace('bg-white','bg-transparent'); document.getElementById('tab-map-btn').classList.replace('border-rescue-orange','border-transparent'); document.getElementById('canvas-container').classList.remove('hidden'); document.getElementById('leaflet-container').classList.add('hidden'); });
+            document.getElementById('tab-map-btn').addEventListener('click', function() { this.classList.replace('text-gray-600','text-rescue-blue'); this.classList.replace('bg-transparent','bg-white'); this.classList.replace('border-transparent','border-rescue-orange'); document.getElementById('tab-canvas-btn').classList.replace('text-rescue-blue','text-gray-600'); document.getElementById('tab-canvas-btn').classList.replace('bg-white','bg-transparent'); document.getElementById('tab-canvas-btn').classList.replace('border-rescue-orange','border-transparent'); document.getElementById('canvas-container').classList.add('hidden'); document.getElementById('leaflet-container').classList.remove('hidden'); initLeafletMap(); setTimeout(()=>mymap.invalidateSize(), 100); });
+
+            const mapCanvas = document.getElementById('map-canvas'); const gridCanvas = document.getElementById('grid-canvas'); const objectsCanvas = document.getElementById('objects-canvas'); const drawingCanvas = document.getElementById('drawing-canvas');
+            const mapCtx = mapCanvas.getContext('2d'); const gridCtx = gridCanvas.getContext('2d'); const objectsCtx = objectsCanvas.getContext('2d'); const drawingCtx = drawingCanvas.getContext('2d');
+            let isDrawing = false, isDragging = false, draggedItem = null, selectedObject = null, placedObjects = [], clickToPlaceMode = false, pendingDrop = null, volCount = 1;
+            const toolState = { currentTool: 'pen', color: '#0F766E', size: 3 };
+            
+            let currentMapImage = null;
+
+            function resizeCanvases() {
+                const rect = document.getElementById('canvas-container').getBoundingClientRect(); if(rect.width===0) return; 
+                [mapCanvas, gridCanvas, objectsCanvas, drawingCanvas].forEach(c => { c.width = rect.width; c.height = rect.height; });
+                gridCtx.strokeStyle = 'rgba(200, 200, 200, 0.3)'; for (let x=0; x<=gridCanvas.width; x+=30) { gridCtx.moveTo(x,0); gridCtx.lineTo(x,gridCanvas.height); } for (let y=0; y<=gridCanvas.height; y+=30) { gridCtx.moveTo(0,y); gridCtx.lineTo(gridCanvas.width,y); } gridCtx.stroke();
+                drawObjects();
+                drawMapBackground();
+            }
+
+            function drawMapBackground() {
+                mapCtx.clearRect(0,0, mapCanvas.width, mapCanvas.height);
+                if (currentMapImage) {
+                    const r = Math.min(mapCanvas.width/currentMapImage.width, mapCanvas.height/currentMapImage.height); 
+                    mapCtx.drawImage(currentMapImage, 0,0, currentMapImage.width, currentMapImage.height, (mapCanvas.width - currentMapImage.width*r)/2, (mapCanvas.height - currentMapImage.height*r)/2, currentMapImage.width*r, currentMapImage.height*r); 
+                }
+            }
+
+            const symbolInfo={"Voluntario":{"label":"R","c":"#0f766e","shape":"<circle cx=\"12\" cy=\"7\" r=\"3\"/><path d=\"M5 20v-4a7 7 0 0 1 14 0v4M9 13v7m6-7v7\"/>"},"PC":{"label":"PC","c":"#172D42","shape":"<path d=\"M5 21V3h14l-3 4 3 4H5\"/>"},"Base":{"label":"B","c":"#475569","shape":"<path d=\"m3 11 9-8 9 8M5 10v11h14V10M10 21v-7h4v7\"/>"},"Logistica":{"label":"L","c":"#475569","shape":"<path d=\"M3 6h12v11H3zM15 10h4l3 4v3h-7\"/><circle cx=\"7\" cy=\"18\" r=\"2\"/><circle cx=\"18\" cy=\"18\" r=\"2\"/>"},"Policia":{"label":"PT","c":"#2563eb","shape":"<path d=\"m12 3 8 3v6c0 5-4 8-8 10-4-2-8-5-8-10V6z\"/>"},"Dron":{"label":"UAV","c":"#475569","shape":"<path d=\"m5 5 14 14M19 5 5 19\"/><circle cx=\"5\" cy=\"5\" r=\"3\"/><circle cx=\"19\" cy=\"5\" r=\"3\"/><circle cx=\"5\" cy=\"19\" r=\"3\"/><circle cx=\"19\" cy=\"19\" r=\"3\"/><rect x=\"9\" y=\"9\" width=\"6\" height=\"6\" rx=\"1\"/>"},"Ambulancia":{"label":"AMB","c":"#dc2626","shape":"<path d=\"M12 4v16M4 12h16\" stroke-width=\"4\"/>"},"Bomberos":{"label":"F","c":"#b45309","shape":"<path d=\"M12 2c2 7 8 8 8 13a8 8 0 0 1-16 0c0-4 3-7 5-9 0 5 3 5 3 5s2-4 0-9Z\"/>"},"Rescate":{"label":"SAR","c":"#0f766e","shape":"<circle cx=\"10\" cy=\"10\" r=\"6\"/><path d=\"m15 15 6 6\"/>"},"Hospital":{"label":"H","c":"#dc2626","shape":"<path d=\"M12 4v16M4 12h16\" stroke-width=\"4\"/>"},"Triage":{"label":"T","c":"#b45309","shape":"<path d=\"M12 4v16M4 12h16\" stroke-width=\"4\"/>"},"Evacuacion":{"label":"EV","c":"#15803d","shape":"<path d=\"M3 3h11v18H3zM9 12h13m-5-5 5 5-5 5\"/>"},"Refugio":{"label":"REF","c":"#15803d","shape":"<path d=\"m3 11 9-8 9 8M5 10v11h14V10M10 21v-7h4v7\"/>"},"Riesgo":{"label":"!","c":"#dc2626","shape":"<path d=\"m12 3 10 18H2zM12 9v5m0 3v1\"/>"},"Reunion":{"label":"RP","c":"#0f766e","shape":"<circle cx=\"8\" cy=\"7\" r=\"3\"/><circle cx=\"17\" cy=\"8\" r=\"2.5\"/><path d=\"M2 21v-4a6 6 0 0 1 12 0v4m1-8c4-1 7 2 7 5v3\"/>"},"Comunicaciones":{"label":"COM","c":"#2563eb","shape":"<rect x=\"6\" y=\"7\" width=\"12\" height=\"15\" rx=\"2\"/><path d=\"M9 7V2m1 10h4m-4 4h4\"/>"},"Agua":{"label":"W","c":"#2563eb","shape":"<path d=\"M12 2C9 8 5 12 5 16a7 7 0 0 0 14 0c0-4-4-8-7-14Z\"/>"},"Helipuerto":{"label":"HL","c":"#475569","shape":"<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M8 7v10m8-10v10M8 12h8\"/>"},"Acceso":{"label":"AC","c":"#475569","shape":"<path d=\"M3 3h11v18H3zM9 12h13m-5-5 5 5-5 5\"/>"},"Maquinaria":{"label":"EQ","c":"#b45309","shape":"<path d=\"M3 6h12v11H3zM15 10h4l3 4v3h-7\"/><circle cx=\"7\" cy=\"18\" r=\"2\"/><circle cx=\"18\" cy=\"18\" r=\"2\"/>"},"PMA":{"label":"PMA","c":"#dc2626","shape":"<path d=\"M12 4v16M4 12h16\" stroke-width=\"4\"/>"},"Canino":{"label":"K9","c":"#475569","shape":"<circle cx=\"10\" cy=\"10\" r=\"6\"/><path d=\"m15 15 6 6\"/>"}};
+            const symbolImages={};
+            for(const [key,info] of Object.entries(symbolInfo)){const image=new Image();image.onload=()=>drawObjects();image.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="'+info.c+'"/><g transform="translate(4 4)" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+info.shape+'</g></svg>');symbolImages[key]=image;}
+            function drawObjects() {
+                objectsCtx.clearRect(0, 0, objectsCanvas.width, objectsCanvas.height);
+                placedObjects.forEach(obj => {
+                    const safeLabel=String(obj.label||'').slice(0,100),info=symbolInfo[obj.type],img=symbolImages[obj.type];
+                    if(img&&img.complete&&img.naturalWidth)objectsCtx.drawImage(img,obj.x-16,obj.y-16,32,32);
+                    else {objectsCtx.fillStyle=info?.c||'#172D42';objectsCtx.fillRect(obj.x-15,obj.y-15,30,30);}
+                    objectsCtx.font='bold 10px Arial';objectsCtx.textAlign='center';objectsCtx.textBaseline='middle';const w=objectsCtx.measureText(safeLabel).width;objectsCtx.fillStyle='rgba(255,255,255,.92)';objectsCtx.fillRect(obj.x-w/2-3,obj.y+17,w+6,14);objectsCtx.fillStyle='#172D42';objectsCtx.fillText(safeLabel,obj.x,obj.y+24);
+                });
+            }
+
+            document.querySelectorAll('.resource-item').forEach(item => {
+                item.addEventListener('dragstart', () => { draggedItem = { type: item.dataset.type, label: item.dataset.label }; });
+                item.addEventListener('click', () => {
+                    document.querySelectorAll('.resource-item').forEach(i => i.classList.remove('ring-2', 'ring-rescue-orange', 'bg-orange-100'));
+                    item.classList.add('ring-2', 'ring-rescue-orange', 'bg-orange-100');
+                    draggedItem = { type: item.dataset.type, label: item.dataset.label }; clickToPlaceMode = true;
+                });
+            });
+
+            const handlePlacement = (x, y) => {
+                if(draggedItem.type === 'Voluntario') {
+                    pendingDrop = { id: Date.now(), ...draggedItem, x, y };
+                    const sel = document.getElementById('vol-modal-select'); sel.innerHTML = '<option value="">-- Seleccione del registro --</option>';
+                    window.getAvailableVolunteers().forEach(v => sel.innerHTML += `<option value="${escapeHTML(v)}">${escapeHTML(v)}</option>`);
+                    sel.innerHTML += '<option value="custom">✍️ Otro...</option>';
+                    document.getElementById('vol-modal-custom-input').classList.add('hidden');
+                    document.getElementById('volunteer-modal').classList.remove('hidden');
+                } else { placedObjects.push({ id: Date.now(), ...draggedItem, x, y }); drawObjects(); }
+                draggedItem = null; clickToPlaceMode = false;
+                document.querySelectorAll('.resource-item').forEach(i => i.classList.remove('ring-2', 'ring-rescue-orange', 'bg-orange-100'));
+            };
+
+            document.getElementById('canvas-container').addEventListener('dragover', e => e.preventDefault());
+            document.getElementById('canvas-container').addEventListener('drop', e => { e.preventDefault(); if (draggedItem) { const r = drawingCanvas.getBoundingClientRect(); handlePlacement(e.clientX - r.left, e.clientY - r.top); } });
+
+            const getCoords = (e) => { const r = drawingCanvas.getBoundingClientRect(); const t = e.touches ? e.touches[0] : null; return { x: (t ? t.clientX : e.clientX) - r.left, y: (t ? t.clientY : e.clientY) - r.top }; };
+            
+            const startInter = (e) => {
+                const {x, y} = getCoords(e);
+                if(clickToPlaceMode && draggedItem && document.getElementById('tab-canvas-btn').classList.contains('bg-white')) { handlePlacement(x, y); return; }
+                selectedObject = placedObjects.slice().reverse().find(o => Math.hypot(x - o.x, y - o.y) < 20);
+                if (selectedObject) { isDragging = true; dragOffsetX = x - selectedObject.x; dragOffsetY = y - selectedObject.y; }
+                else { isDrawing = true; drawingCtx.beginPath(); drawingCtx.moveTo(x, y); drawingCtx.lineCap = 'round'; drawingCtx.lineJoin = 'round'; drawingCtx.lineWidth = toolState.size * (toolState.currentTool === 'eraser' ? 5 : 1); drawingCtx.globalCompositeOperation = toolState.currentTool === 'eraser' ? 'destination-out' : 'source-over'; drawingCtx.strokeStyle = toolState.color; }
+            };
+            const moveInter = (e) => {
+                if (isDragging && selectedObject) { const {x,y} = getCoords(e); selectedObject.x = x - dragOffsetX; selectedObject.y = y - dragOffsetY; drawObjects(); }
+                else if (isDrawing) { const {x,y} = getCoords(e); drawingCtx.lineTo(x, y); drawingCtx.stroke(); }
+            };
+            const endInter = () => { isDragging = false; selectedObject = null; if(isDrawing) { drawingCtx.closePath(); isDrawing = false; } };
+
+            drawingCanvas.addEventListener('mousedown', startInter); drawingCanvas.addEventListener('mousemove', moveInter); drawingCanvas.addEventListener('mouseup', endInter); drawingCanvas.addEventListener('mouseout', endInter);
+            drawingCanvas.addEventListener('touchstart', (e) => {e.preventDefault(); startInter(e);}, {passive:false}); drawingCanvas.addEventListener('touchmove', (e) => {e.preventDefault(); moveInter(e);}, {passive:false}); drawingCanvas.addEventListener('touchend', endInter);
+
+            window.addEventListener('resize', resizeCanvases); setTimeout(resizeCanvases, 300);
+
+            document.getElementById('vol-modal-select').addEventListener('change', e => { const c = document.getElementById('vol-modal-custom-input'); if(e.target.value === 'custom') c.classList.remove('hidden'); else c.classList.add('hidden'); });
+            document.getElementById('btn-cancel-vol').addEventListener('click', () => document.getElementById('volunteer-modal').classList.add('hidden'));
+            document.getElementById('btn-confirm-vol').addEventListener('click', () => {
+                const s = document.getElementById('vol-modal-select').value;
+                pendingDrop.label = escapeHTML(s === 'custom' ? (document.getElementById('vol-modal-custom-input').value.trim() || `Voluntario ${volCount++}`) : (s === '' ? `Voluntario ${volCount++}` : s));
+                placedObjects.push(pendingDrop); drawObjects(); document.getElementById('volunteer-modal').classList.add('hidden');
+            });
+
+            document.getElementById('pen-tool').addEventListener('click', function() { toolState.currentTool = 'pen'; this.classList.add('bg-rescue-blue', 'text-white'); document.getElementById('eraser-tool').classList.remove('bg-rescue-blue', 'text-white'); });
+            document.getElementById('eraser-tool').addEventListener('click', function() { toolState.currentTool = 'eraser'; this.classList.add('bg-rescue-blue', 'text-white'); document.getElementById('pen-tool').classList.remove('bg-rescue-blue', 'text-white'); });
+            document.getElementById('color-picker').addEventListener('input', e => toolState.color = e.target.value);
+            document.getElementById('brush-size').addEventListener('input', e => toolState.size = e.target.value);
+            document.getElementById('clear-drawings').addEventListener('click', () => drawingCtx.clearRect(0,0, drawingCanvas.width, drawingCanvas.height));
+            document.getElementById('clear-board').addEventListener('click', () => { if(confirm('¿Limpiar plano?')){ currentMapImage = null; mapCtx.clearRect(0,0, mapCanvas.width, mapCanvas.height); drawingCtx.clearRect(0,0, drawingCanvas.width, drawingCanvas.height); placedObjects=[]; drawObjects(); }});
+            
+            const loadMapImage = (file) => {
+                if(file && file.type.startsWith('image/')) { 
+                    const r = new FileReader(); 
+                    r.onload = ev => { 
+                        const i = new Image(); 
+                        i.onload = () => { 
+                            currentMapImage = i;
+                            drawMapBackground();
+                        }; 
+                        i.src = ev.target.result; 
+                    }; 
+                    r.readAsDataURL(file); 
+                }
+            };
+            
+            const mapInput = document.getElementById('map-upload-input');
+            if(mapInput) {
+                mapInput.addEventListener('change', (e) => {
+                    loadMapImage(e.target.files[0]);
+                    e.target.value = ''; 
+                });
+                const quickBtn = document.getElementById('quick-map-upload-btn');
+                if(quickBtn) quickBtn.addEventListener('click', () => mapInput.click());
+            }
+
+            document.addEventListener('paste', (e) => {
+                if(e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+                const items = e.clipboardData.items;
+                for (let i = 0; i < items.length; i++) {
+                    if (items[i].type.indexOf('image') !== -1) {
+                        loadMapImage(items[i].getAsFile());
+                        if(document.getElementById('canvas-container').classList.contains('hidden')){
+                            document.getElementById('tab-canvas-btn').click();
+                        }
+                        break;
+                    }
+                }
+            });
+
+            document.getElementById('btn-generate-nfc').addEventListener('click', () => { document.getElementById('nfc-modal').classList.remove('hidden'); });
+            
+            document.getElementById('nfc-vol-name').addEventListener('input', () => { 
+                const baseUrl = window.location.href.split('?')[0];
+                // ENLACE AHORA LLEVA ESTRICTAMENTE EL CÓDIGO DE LA SALA VIRTUAL
+                document.getElementById('nfc-url-output').value = `${baseUrl}?tracker=true&name=${encodeURIComponent(document.getElementById('nfc-vol-name').value)}&incident=${encodeURIComponent(currentIncidentRoomId)}&lang=${document.documentElement.lang}`; 
+            });
+            
+            document.getElementById('btn-close-nfc').addEventListener('click', () => document.getElementById('nfc-modal').classList.add('hidden'));
+            document.getElementById('btn-copy-nfc').addEventListener('click', async () => {
+                const input=document.getElementById('nfc-vol-name'),out=document.getElementById('nfc-url-output');
+                if(!input.value.trim()){alert('Introduzca un indicativo.');return;}
+                try{if(window.ERLive.enabled)out.value=await window.ERLive.invite(input.value.trim());
+                out.select();try{await navigator.clipboard.writeText(out.value);}catch(e){document.execCommand('copy');}
+                }catch(e){alert('No se pudo generar acceso GPS.');}
+            });
+
+            window.addPatientRow = (data = ['', '', '', 'verde', '']) => {
+                const tr = document.createElement('tr'); tr.className = "border-b hover:bg-red-50";
+                tr.innerHTML = `<td class="px-1 md:px-2 py-1"><input type="text" value="${escapeHTML(data[0])}" class="w-full text-[10px] md:text-xs p-1 border rounded outline-none" placeholder="Nombre"></td><td class="px-1 md:px-2 py-1"><input type="text" value="${escapeHTML(data[1])}" class="w-full text-[10px] md:text-xs p-1 border rounded outline-none" placeholder="Identificación"></td><td class="px-1 md:px-2 py-1"><input type="text" value="${escapeHTML(data[2])}" class="w-full text-[10px] md:text-xs p-1 border rounded outline-none" placeholder="Trauma..."></td><td class="px-1 md:px-2 py-1"><select class="w-full text-[10px] md:text-xs p-1 border rounded outline-none"><option value="verde" ${data[3]=='verde'?'selected':''}>🟢 Verde</option><option value="amarillo" ${data[3]=='amarillo'?'selected':''}>🟡 Amaril</option><option value="rojo" ${data[3]=='rojo'?'selected':''}>🔴 Rojo</option><option value="negro" ${data[3]=='negro'?'selected':''}>⚫ Negro</option></select></td><td class="px-1 md:px-2 py-1"><input type="text" value="${escapeHTML(data[4])}" class="w-full text-[10px] md:text-xs p-1 border rounded outline-none" placeholder="Destino"></td><td class="px-1 md:px-2 py-1 text-center no-print"><button onclick="this.closest('tr').remove()" class="text-red-500 font-bold">&times;</button></td>`;
+                document.getElementById('sci207-body').appendChild(tr);
+            };
+            window.addLogEntry = (data = [new Date().toTimeString().substring(0,5), '', '']) => {
+                const tr = document.createElement('tr'); tr.className = "border-b hover:bg-blue-50";
+                tr.innerHTML = `<td class="px-1 md:px-2 py-1"><input type="time" value="${escapeHTML(data[0])}" class="w-full text-[10px] md:text-xs p-1 border rounded outline-none"></td><td class="px-1 md:px-2 py-1"><input type="text" value="${escapeHTML(data[1])}" class="w-full text-[10px] md:text-xs p-1 border rounded outline-none" placeholder="Descripción..."></td><td class="px-1 md:px-2 py-1"><input type="text" value="${escapeHTML(data[2])}" class="w-full text-[10px] md:text-xs p-1 border rounded outline-none" placeholder="Persona"></td><td class="px-1 md:px-2 py-1 text-center no-print"><button onclick="this.closest('tr').remove()" class="text-red-500 font-bold">&times;</button></td>`;
+                document.getElementById('sci211-body').appendChild(tr);
+            };
+            addPatientRow(); addLogEntry();
+
+            let evidencesList = [];
+            const evidenceInput = document.getElementById('evidence-upload');
+            const evidencesContainer = document.getElementById('evidences-container');
+            const noEvidencesMsg = document.getElementById('no-evidences-msg');
+            const btnTakePhoto = document.getElementById('btn-take-photo'); 
+
+            evidenceInput.addEventListener('change', (e) => {
+                const file = e.target.files[0];
+                if(file) {
+                    const originalText = btnTakePhoto.innerHTML;
+                    btnTakePhoto.innerHTML = '⏳ Procesando...';
+                    btnTakePhoto.disabled = true;
+
+                    const reader = new FileReader();
+                    reader.onload = (ev) => {
+                        const img = new Image();
+                        img.onload = () => {
+                            try {
+                                const canvas = document.createElement('canvas');
+                                const ctx = canvas.getContext('2d');
+                                
+                                const MAX_WIDTH = 1024;
+                                const MAX_HEIGHT = 1024;
+                                let width = img.width;
+                                let height = img.height;
+
+                                if (width > height) {
+                                    if (width > MAX_WIDTH) { height = Math.round(height * MAX_WIDTH / width); width = MAX_WIDTH; }
+                                } else {
+                                    if (height > MAX_HEIGHT) { width = Math.round(width * MAX_HEIGHT / height); height = MAX_HEIGHT; }
+                                }
+
+                                canvas.width = width;
+                                canvas.height = height;
+                                ctx.drawImage(img, 0, 0, width, height);
+
+                                const barHeight = Math.max(height * 0.15, 60); 
+                                ctx.fillStyle = 'rgba(0, 40, 85, 0.85)'; 
+                                ctx.fillRect(0, height - barHeight, width, barHeight);
+                                
+                                ctx.fillStyle = '#0F766E';
+                                ctx.fillRect(0, height - barHeight, width, Math.max(height * 0.01, 4));
+
+                                ctx.fillStyle = 'white';
+                                ctx.textBaseline = 'top';
+                                const fontSize = Math.max(height * 0.025, 12);
+                                const margin = fontSize;
+                                
+                                const now = new Date();
+                                const timestamp = now.toLocaleString('es-CO');
+                                const author = escapeHTML(document.getElementById('incidente-responsable').value) || 'Rescatista';
+                                const incidentName = escapeHTML(document.getElementById('incidente-nombre').value) || 'Incidente no especificado';
+                                
+                                ctx.font = `bold ${fontSize}px sans-serif`;
+                                ctx.fillText(`ECORESCUE - SCI`, margin, height - barHeight + margin);
+                                
+                                ctx.font = `normal ${fontSize * 0.8}px sans-serif`;
+                                ctx.fillText(`Incidente: ${incidentName}`, margin, height - barHeight + margin + fontSize * 1.5);
+                                ctx.fillText(`Fecha/Hora: ${timestamp}`, margin, height - barHeight + margin + fontSize * 2.8);
+                                ctx.fillText(`Tomada por: ${author}`, margin, height - barHeight + margin + fontSize * 4.1);
+
+                                const finalImgBase64 = canvas.toDataURL('image/jpeg', 0.8); 
+
+                                addEvidenceData({ id: Date.now(), image: finalImgBase64, time: timestamp, desc: '', category: 'General' });
+                            } catch(err) {
+                                console.error("Error procesando imagen:", err);
+                                alert("Ocurrió un error al procesar la fotografía.");
+                            } finally {
+                                btnTakePhoto.innerHTML = originalText;
+                                btnTakePhoto.disabled = false;
+                                evidenceInput.value = ''; 
+                            }
+                        };
+                        img.onerror = () => {
+                            alert("El archivo seleccionado no es una imagen válida.");
+                            btnTakePhoto.innerHTML = originalText;
+                            btnTakePhoto.disabled = false;
+                            evidenceInput.value = ''; 
+                        };
+                        img.src = ev.target.result;
+                    };
+                    reader.onerror = () => {
+                        alert("Error de lectura del archivo.");
+                        btnTakePhoto.innerHTML = originalText;
+                        btnTakePhoto.disabled = false;
+                        evidenceInput.value = ''; 
+                    };
+                    reader.readAsDataURL(file);
+                } else {
+                    evidenceInput.value = '';
+                }
+            });
+
+            window.addEvidenceData = (evData) => {
+                evidencesList.push(evData);
+                renderEvidences();
+            };
+
+            window.removeEvidence = (id) => {
+                evidencesList = evidencesList.filter(e => e.id !== id);
+                renderEvidences();
+            };
+
+            window.updateEvidence = (id, field, value) => {
+                const ev = evidencesList.find(e => e.id === id);
+                if(ev) ev[field] = value;
+            };
+
+            function renderEvidences() {
+                evidencesContainer.innerHTML = '';
+                if(evidencesList.length === 0) {
+                    noEvidencesMsg.style.display = 'block';
+                } else {
+                    noEvidencesMsg.style.display = 'none';
+                    evidencesList.forEach(ev => {
+                        const div = document.createElement('div');
+                        div.className = "bg-white p-2 border border-gray-300 rounded shadow-sm flex flex-col gap-2 relative no-page-break";
+                        div.innerHTML = `
+                            <button onclick="removeEvidence(${ev.id})" class="absolute top-1 right-1 bg-red-500 hover:bg-red-600 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs font-bold no-print shadow">&times;</button>
+                            <img src="${ev.image}" class="w-full h-32 object-cover rounded border border-gray-200 mt-2">
+                            <div class="text-[10px] text-rescue-orange font-bold font-mono text-right bg-orange-50 px-1 rounded">${escapeHTML(ev.time)}</div>
+                            <select onchange="updateEvidence(${ev.id}, 'category', this.value)" class="w-full p-1 text-[10px] md:text-xs font-bold border border-gray-300 rounded outline-none focus:border-rescue-orange bg-gray-50 text-rescue-blue">
+                                <option value="General" ${ev.category==='General'?'selected':''}>📌 General</option>
+                                <option value="Víctima" ${ev.category==='Víctima'?'selected':''}>🤕 Víctima / Paciente</option>
+                                <option value="Incidente/Daños" ${ev.category==='Incidente/Daños'?'selected':''}>🔥 Incidente / Daños</option>
+                                <option value="Lugar/Escena" ${ev.category==='Lugar/Escena'?'selected':''}>📍 Lugar / Escena</option>
+                                <option value="Recursos" ${ev.category==='Recursos'?'selected':''}>🚒 Recursos / Equipos</option>
+                            </select>
+                            <textarea onchange="updateEvidence(${ev.id}, 'desc', this.value)" class="w-full p-1 text-[10px] md:text-xs border border-gray-300 rounded outline-none focus:border-rescue-orange resize-none h-12" placeholder="Escriba detalles u observaciones...">${escapeHTML(ev.desc)}</textarea>
+                        `;
+                        evidencesContainer.appendChild(div);
+                    });
+                }
+            }
+
+            function buildIncidentData(){ return {
+                    forms: {
+                        seccional: document.getElementById('incidente-seccional').value, junta: document.getElementById('incidente-junta').value, nombre: document.getElementById('incidente-nombre').value, resp: document.getElementById('incidente-responsable').value, inicio: document.getElementById('incidente-inicio').value, fin: document.getElementById('incidente-fin').value,
+                        staff: { comandante: document.getElementById('staff-comandante').value, seguridad: { active: document.getElementById('chk-seguridad').checked, value: document.getElementById('staff-seguridad').value }, informacion: { active: document.getElementById('chk-informacion').checked, value: document.getElementById('staff-informacion').value }, enlace: { active: document.getElementById('chk-enlace').checked, value: document.getElementById('staff-enlace').value } },
+                        secciones: { operaciones: { active: document.getElementById('chk-operaciones').checked, value: document.getElementById('sec-operaciones').value }, planificacion: { active: document.getElementById('chk-planificacion').checked, value: document.getElementById('sec-planificacion').value }, logistica: { active: document.getElementById('chk-logistica').checked, value: document.getElementById('sec-logistica').value }, admin: { active: document.getElementById('chk-admin').checked, value: document.getElementById('sec-admin').value } },
+                        objetivos: Array.from(document.querySelectorAll('.objective-item')).map(item => ({ desc: item.querySelector('.obj-desc').value, status: item.querySelector('.obj-status').value, time: item.querySelector('.obj-time').innerText, tactics: item.querySelector('.obj-tactics').value })),
+                        grupos: Array.from(document.querySelectorAll('.group-item')).map(item => ({ type: item.querySelector('.grp-type').value, name: item.querySelector('.grp-name').value, members: Array.from(item.querySelectorAll('.member-badge-text')).map(b => b.innerText) }))
+                    },
+                    canvas: { objects: placedObjects, drawingUrl: drawingCanvas.toDataURL(), bgUrl: mapCanvas.toDataURL() },
+                    table207: Array.from(document.querySelectorAll('#sci207-body tr')).map(tr => Array.from(tr.querySelectorAll('input, select')).map(i => i.value)),
+                    table211: Array.from(document.querySelectorAll('#sci211-body tr')).map(tr => Array.from(tr.querySelectorAll('input')).map(i => i.value)),
+                    organization: Object.fromEntries(['org-type','org-name','org-country','org-level','org-unit-type','org-custom','org-partners','org-command'].map(id=>[id,document.getElementById(id).value])),
+                    manualPositions: manualPositions,
+                    evidences: evidencesList
+                };
+                }
+            document.getElementById('btn-export-json').addEventListener('click', () => { const incidentData=buildIncidentData();
+                const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(incidentData)], {type: 'application/json'})); a.download = `Incidente_${incidentData.forms.nombre || 'ER'}.json`; a.click();
+            });
+
+            const btnImportJson = document.getElementById('btn-import-json');
+            const importFileInput = document.getElementById('import-file-input');
+            if (btnImportJson && importFileInput) {
+                btnImportJson.addEventListener('click', () => importFileInput.click());
+                importFileInput.addEventListener('change', (e) => {
+                    if(e.target.files[0]) {
+                        const reader = new FileReader();
+                        reader.onload = (ev) => {
+                            try {
+                                const data = JSON.parse(ev.target.result);
+                                
+                                document.getElementById('incidente-seccional').value = data.forms.seccional || ''; 
+                                document.getElementById('incidente-junta').value = data.forms.junta || ''; 
+                                document.getElementById('incidente-nombre').value = data.forms.nombre || ''; 
+                                document.getElementById('incidente-responsable').value = data.forms.resp || ''; 
+                                document.getElementById('incidente-inicio').value = data.forms.inicio || ''; 
+                                document.getElementById('incidente-fin').value = data.forms.fin || '';
+                                
+                                if(data.forms.staff) { document.getElementById('staff-comandante').value = data.forms.staff.comandante || ''; const setRole = (idChk, idInput, obj) => { if(obj){ const chk = document.getElementById(idChk); chk.checked = obj.active; document.getElementById(idInput).value = obj.value; window.toggleRoleInput(chk); } }; setRole('chk-seguridad', 'staff-seguridad', data.forms.staff.seguridad); setRole('chk-informacion', 'staff-informacion', data.forms.staff.informacion); setRole('chk-enlace', 'staff-enlace', data.forms.staff.enlace); }
+                                if(data.forms.secciones) { const setRole = (idChk, idInput, obj) => { if(obj){ const chk = document.getElementById(idChk); chk.checked = obj.active; document.getElementById(idInput).value = obj.value; window.toggleRoleInput(chk); } }; setRole('chk-operaciones', 'sec-operaciones', data.forms.secciones.operaciones); setRole('chk-planificacion', 'sec-planificacion', data.forms.secciones.planificacion); setRole('chk-logistica', 'sec-logistica', data.forms.secciones.logistica); setRole('chk-admin', 'sec-admin', data.forms.secciones.admin); }
+                                
+                                document.getElementById('objetivos-container').innerHTML = ''; if(data.forms.objetivos && data.forms.objetivos.length > 0) data.forms.objetivos.forEach(o => addObjective(o)); else addObjective();
+                                document.getElementById('grupos-container').innerHTML = ''; if(data.forms.grupos && data.forms.grupos.length > 0) data.forms.grupos.forEach(g => addGroup(g)); else addGroup();
+                                document.getElementById('sci207-body').innerHTML = ''; data.table207.forEach(r => addPatientRow(r));
+                                document.getElementById('sci211-body').innerHTML = ''; data.table211.forEach(r => addLogEntry(r));
+                                
+                                if(data.organization)for(const id of ['org-type','org-name','org-country','org-level','org-unit-type','org-custom','org-partners','org-command'])if(typeof data.organization[id]==='string')document.getElementById(id).value=data.organization[id];
+                                manualPositions.length=0; if(Array.isArray(data.manualPositions)) data.manualPositions.filter(p=>p&&typeof p.name==='string'&&Number.isFinite(p.lat)&&Number.isFinite(p.lng)&&Math.abs(p.lat)<=90&&Math.abs(p.lng)<=180).forEach(p=>manualPositions.push(p)); if(mymap)renderManualPositions();
+                                evidencesList = Array.isArray(data.evidences) ? data.evidences.filter(ev=>ev && Number.isFinite(ev.id) && typeof ev.image==='string' && /^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=\r\n]+$/i.test(ev.image)) : [];
+                                renderEvidences();
+
+                                placedObjects = data.canvas.objects || []; drawObjects();
+                                
+                                const bgImg = new Image(); 
+                                bgImg.onload = () => {
+                                    currentMapImage = bgImg;
+                                    drawMapBackground();
+                                }; 
+                                bgImg.src = data.canvas.bgUrl;
+
+                                const drawImg = new Image(); drawImg.onload = () => drawingCtx.drawImage(drawImg, 0,0); drawImg.src = data.canvas.drawingUrl;
+                            } catch(err) { alert("🚨 ALERTA DE SEGURIDAD: Error procesando archivo de respaldo. Asegúrese que el JSON no esté corrupto o haya sido alterado."); }
+                            e.target.value = ''; 
+                        }; reader.readAsText(e.target.files[0]);
+                    }
+                });
+            }
+        });
+    </script>
+<script>
+(()=>{const dict={"Gire su dispositivo":"Rotate your device","Para acceder al Tablero Táctico y tener espacio visual, coloque su celular en posición":"For more room on the tactical board, rotate your phone to","horizontal":"landscape","Unidad de Rastreo Operativo":"Field GPS tracker","Identificando...":"Identifying...","👆 TOQUE LA PANTALLA PARA ACTIVAR GPS":"👆 TAP THE SCREEN TO ENABLE GPS","Conectando con Satélites...":"Connecting to satellites...","🛑 Desconectar GPS y Salir":"🛑 Stop GPS and exit","Coordenadas Exactas (Para Radio)":"Exact coordinates (for radio)","GPS local · sin transmisión automática":"Local GPS · no automatic transmission","📋 Copiar":"📋 Copy","Sistema de Comando de Incidentes · Organismos de rescate":"Incident Command System · Rescue organizations","Cód. Operación":"Incident ID","Cargar":"Load","Guardar":"Save","Imprimir":"Print","Nueva Op.":"New incident","Biblioteca Operativa":"Resource library","👆 Toque un ícono y luego toque el mapa para ubicarlo.":"👆 Tap a symbol, then tap the board to place it.","Voluntario / Unidad":"Responder / unit","Puesto Comando":"Incident command post","Base Operativa":"Incident base","Logística":"Logistics","Policía/Tránsito":"Police / traffic","Equipo Dron":"Drone team","Ambulancia":"Ambulance","Herramientas":"Tools","Color:":"Color:","Grosor:":"Width:","✏️ Lápiz":"✏️ Pen","🧼 Borrar":"🧼 Eraser","🔗 Generar URL NFC":"🔗 Generate NFC link","Limpiar Trazos":"Clear drawing","Limpiar Todo":"Clear all","Organización del Incidente (SCI 201)":"Incident organization (ICS 201-inspired)","👁️ Abrir / Cerrar":"👁️ Expand / collapse","Organización / región":"Organization / region","Equipo / unidad":"Team / unit","Nombre del Incidente":"Incident name","Elaborado por (Responsable)":"Prepared by","Inicio Periodo":"Period start","Fin Periodo":"Period end","Staff de Comando":"Command staff","Aplica":"Active","Comandante: *":"Incident commander: *","Seguridad:":"Safety:","Información:":"Public information:","Enlace:":"Liaison:","Staff General (Secciones)":"General staff (sections)","Operaciones:":"Operations:","Planificación:":"Planning:","Logística:":"Logistics:","Admin/Finanz:":"Finance / admin:","Recursos: Grupos y Fuerzas de Tarea":"Resources: groups and task forces","+ Añadir Grupo":"+ Add group","Registre el personal asignado. En esta edición, las coordenadas se incorporan manualmente al mapa.":"Register assigned personnel. In this edition, map positions are entered manually.","✏️ Pizarra Local":"✏️ Local tactical board","🌍 Mapa GPS":"🌍 GPS map","Manual":"Manual","📷 Cargar Plano (Fondo)":"📷 Upload map background","Puede pegar (Ctrl+V) una imagen aquí":"Paste an image here (Ctrl+V)","Unidades Conectadas":"Unit positions","Modo manual · sin sincronización remota":"Manual mode · no remote synchronization","Sin posiciones registradas":"No recorded positions","Indicativo":"Call sign","Latitud, longitud":"Latitude, longitude","Añadir posición manual":"Add manual position","Eliminar posición":"Remove position","Plan de Acción: Objetivos (SCI 202)":"Action plan: objectives (ICS 202-inspired)","+ Objetivo":"+ Objective","Registro de pacientes / Triage":"Patient / triage register","+ Herido":"+ Patient","Nombre":"Name","Identificación":"ID","Condición":"Condition","Triage":"Triage","Traslado":"Transport","Bitácora de actividades":"Activity log","+ Evento":"+ Event","Hora":"Time","Actividad":"Activity","Responsable":"Assigned to","Registro Fotográfico y Evidencias":"Photos and evidence","📸 Tomar / Subir Foto":"📸 Take / upload photo","Aún no hay fotografías registradas.":"No photos recorded yet.","Asignar Unidad a Ubicación":"Assign unit to location","Seleccione el voluntario del listado operativo o ingrese uno nuevo.":"Select a responder from the roster or enter a new one.","Voluntario / Grupo:":"Responder / group:","Cancelar":"Cancel","Ubicar en Mapa":"Place on board","Generar Enlace para Tag NFC":"Generate NFC tag link","Grabe este enlace en una etiqueta NFC o compártalo por WhatsApp para abrir el rastreador. La sincronización remota está desactivada.":"Write this link to an NFC tag or share it via WhatsApp to open the tracker. Remote synchronization is disabled.","Indicativo de la Unidad:":"Unit call sign:","Clave de Sala:":"Incident ID:","Este enlace está atado al ID de Operación de la URL superior. No autentica al usuario. La edición de demostración solo comparte coordenadas manualmente.":"This link includes the incident ID. It does not authenticate the user. This demo shares coordinates manually only.","Cerrar":"Close","Copiar URL":"Copy URL","🛑 GPS desactivado":"🛑 GPS stopped","Su GPS ha sido apagado.":"Your GPS has been stopped.","Ya no obtiene su ubicación.":"Your location is no longer being retrieved.","Puede cerrar esta pestaña.":"You may close this tab.","Descripción del Objetivo":"Objective description","Estado":"Status","🗓️ Planeado":"🗓️ Planned","⏳ En Curso":"⏳ In progress","✅ Cumplido":"✅ Completed","❌ Cancelado":"❌ Cancelled","Últ. Modif.":"Last updated","↳ Táctica Asignada":"↳ Assigned tactic","Grupo":"Group","Fuerza Tarea":"Task force","Eq. Intervención":"Strike team","Sin unidades conectadas a esta Sala":"No connected units","-- Seleccione del registro --":"-- Select from roster --","✍️ Otro...":"✍️ Other...","🟢 Verde":"🟢 Green","🟡 Amaril":"🟡 Yellow","🔴 Rojo":"🔴 Red","⚫ Negro":"⚫ Black","📌 General":"📌 General","🤕 Víctima / Paciente":"🤕 Patient / casualty","🔥 Incidente / Daños":"🔥 Incident / damage","📍 Lugar / Escena":"📍 Location / scene","🚒 Recursos / Equipos":"🚒 Resources / equipment","Toque para iniciar":"Tap to start","Cargar archivo":"Load file","Guardar archivo local":"Save local file","Limpiar tablero e iniciar nueva operación GPS":"Clear board and start new incident","Ej. Juan Pérez":"e.g. Alex Smith","Escriba el nombre o indicativo...":"Enter name or call sign...","Ej. Escuadra Alfa":"e.g. Alpha team","Indicativo (Ej. Alfa 1)":"Call sign (e.g. Alpha 1)","Nombre + Enter (Clic en el nombre creado para generar NFC)":"Name + Enter (click name to generate NFC link)","Expulsar del mapa":"Remove from map","Trauma...":"Injury...","Destino":"Destination","Descripción...":"Description...","Persona":"Person","Escriba detalles u observaciones...":"Enter details or observations...","Prototipo de demostración · datos ficticios · GPS manual · no usar como único sistema de emergencia":"Demo prototype · fictional data · manual GPS · not a sole emergency system","Solicitando permiso GPS (Alta Precisión)...":"Requesting high-accuracy GPS permission...","✅ ¡Copiado!":"✅ Copied!","GPS local: comparta coordenadas por radio o WhatsApp":"Local GPS: share coordinates via radio or WhatsApp","REINTENTAR GPS":"RETRY GPS","Su navegador no soporta tecnología GPS.":"Your browser does not support GPS.","¿Limpiar plano?":"Clear the board?","Introduzca un indicativo y coordenadas válidas.":"Enter a call sign and valid coordinates.","Ocurrió un error al procesar la fotografía.":"Photo processing failed.","El archivo seleccionado no es una imagen válida.":"The selected file is not a valid image.","Error de lectura del archivo.":"File read error.","🚨 ALERTA DE SEGURIDAD: Error procesando archivo de respaldo. Asegúrese que el JSON no esté corrupto o haya sido alterado.":"Backup could not be loaded. Check that the JSON file is valid.","⏳ Procesando...":"⏳ Processing..."};let lang='es';try{lang=new URLSearchParams(location.search).get('lang')||localStorage.getItem('ecorescue.lang')||'es';}catch(e){};if(lang!=='en')lang='es';
+Object.assign(dict,{"Voluntario Anónimo":"Anonymous responder","🛑 GPS desactivado":"🛑 GPS stopped","Enlace copiado. Use un indicativo; la sincronización remota está desactivada.":"Tracker link copied. Use a call sign; live sync is disabled.","⚠️ ¿ATENCIÓN: Está seguro de iniciar una NUEVA OPERACIÓN?\n\nEsto recargará el tablero creando una \"Sala Virtual\" completamente nueva y aislada. Deberá enviar los nuevos enlaces GPS a su personal.":"Start a new incident? Save your current incident first. New tracker links will be needed."});const reverse=Object.fromEntries(Object.entries(dict).map(([k,v])=>[v,k]));const tr=(v)=>{const t=v.trim(),map=lang==='en'?dict:reverse;if(Object.prototype.hasOwnProperty.call(map,t))return v.replace(t,map[t]);if(lang==='en'){return v.replace(/^Unidad: /,'Unit: ').replace(/^Precisión GPS: ±(\d+) metros$/,'GPS accuracy: ±$1 meters');}return v.replace(/^Unit: /,'Unidad: ').replace(/^GPS accuracy: ±(\d+) meters$/,'Precisión GPS: ±$1 metros');};
+Object.assign(dict,{"Rescatista / unidad":"Responder / unit","Puesto de comando":"Command post","Base operativa":"Incident base","Logística":"Logistics","Policía / tránsito":"Police / traffic","Equipo dron":"Drone team","Ambulancia":"Ambulance","Unidad de bomberos":"Fire unit","Búsqueda y rescate":"Search and rescue","Hospital / centro médico":"Hospital / medical center","Área de triaje":"Triage area","Punto de evacuación":"Evacuation point","Albergue temporal":"Temporary shelter","Zona de peligro":"Hazard zone","Punto de reunión":"Assembly point","Comunicaciones":"Communications","Abastecimiento de agua":"Water supply","Helipuerto":"Helipad","Punto de acceso":"Access point","Maquinaria / equipo":"Heavy equipment","Puesto médico avanzado":"Advanced medical post","Equipo canino":"Canine team","Tipo de organismo":"Organization type","Organismo de rescate":"Rescue organization","Bomberos":"Fire service","Protección civil":"Civil protection","Organización humanitaria":"Humanitarian organization","Servicios médicos":"Medical services","Entidad pública":"Public agency","Brigada empresarial":"Industrial brigade","Otro / personalizado":"Other / custom","Nombre de la entidad":"Organization name","Nombre oficial":"Official name","País / territorio":"Country / territory","Nivel territorial":"Territorial level","Región / seccional":"Region / branch","Nacional":"National","Municipal / local":"Municipal / local","Distrito / zona":"District / zone","Internacional":"International","Personalizado":"Custom","Tipo de unidad":"Unit type","Unidad / equipo":"Unit / team","Estación / compañía":"Station / company","Comité":"Committee","Junta":"Local board","Delegación / filial":"Delegation / chapter","Brigada":"Brigade","Fuerza de tarea":"Task force","Estructura personalizada":"Custom structure","Ej. coordinación departamental":"e.g. regional coordination","Entidades participantes":"Participating organizations","Organizaciones concurrentes":"Responding organizations","Comando":"Command","Comando único":"Single command","Comando unificado":"Unified command","Nombre de región / seccional":"Region / branch name","Nombre de junta / comité / unidad":"Board / committee / unit name","Activar sala GPS":"Enable GPS room","ECORESCUE · coordinación interinstitucional · piloto en validación":"ECORESCUE · multi-agency coordination · pilot under validation","¿Revocar acceso GPS de esta unidad?":"Revoke GPS access for this unit?","No se pudo revocar el acceso.":"Could not revoke access.","Introduzca un indicativo.":"Enter a call sign.","No se pudo generar acceso GPS.":"Could not generate GPS access."});for(const [k,v] of Object.entries(dict))reverse[v]=k;const originals=new WeakMap();const attrs=['title','placeholder','aria-label'];function render(){const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n;while(n=w.nextNode()){if(!n.parentElement||n.parentElement.closest('script,style,textarea,.member-badge-text,#manual-name,#manual-coord,#live-users-list li span,.leaflet-popup-content'))continue;const next=tr(n.nodeValue);if(next!==n.nodeValue)n.nodeValue=next;}
+document.querySelectorAll('[title],[placeholder],[aria-label]').forEach(el=>attrs.forEach(a=>{if(el.hasAttribute(a)){const v=el.getAttribute(a),t=tr(v);if(t!==v)el.setAttribute(a,t);}}));document.documentElement.lang=lang;document.getElementById('lang-es').setAttribute('aria-pressed',lang==='es');document.getElementById('lang-en').setAttribute('aria-pressed',lang==='en');}
+const nativeAlert=window.alert.bind(window),nativeConfirm=window.confirm.bind(window);window.alert=x=>nativeAlert(tr(String(x)));window.confirm=x=>nativeConfirm(tr(String(x)));
+function choose(l){lang=l;try{localStorage.setItem('ecorescue.lang',l);const u=new URL(location.href);u.searchParams.set('lang',l);history.replaceState(null,'',u);}catch(e){}render();}
+document.getElementById('lang-es').onclick=()=>choose('es');document.getElementById('lang-en').onclick=()=>choose('en');let pending=false;new MutationObserver(()=>{if(!pending){pending=true;queueMicrotask(()=>{pending=false;render();});}}).observe(document.body,{subtree:true,childList:true,characterData:true});render();
+})();
+</script>
+<script src="./live.js"></script>
+</body>
+</html>

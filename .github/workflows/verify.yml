@@ -32,3 +32,17 @@ jobs:
           name: ecorescue-browser-screenshots
           path: ecorescue-*.png
           if-no-files-found: ignore
+
+  windows-launcher:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse Windows PowerShell scripts (no install or network changes)
+        shell: powershell
+        run: |
+          foreach ($name in @('ECORESCUE-Windows.ps1','iniciar-red-windows.ps1')) {
+            $tokens=$null; $errors=$null
+            [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD $name),[ref]$tokens,[ref]$errors)
+            if ($errors.Count) { $errors | Format-List; throw "Invalid PowerShell: $name" }
+          }
+          if (!(Test-Path 'ABRIR-ECORESCUE.bat')) { throw 'Missing launcher' }

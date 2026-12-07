@@ -1,13 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
-for tool in nmcli node mkcert; do command -v "$tool" >/dev/null || { echo "Falta $tool. Consulte RED-OPERATIVA.md"; exit 1; }; done
+for tool in nmcli node npm mkcert curl; do command -v "$tool" >/dev/null || { echo "Falta $tool. Consulte RED-OPERATIVA.md"; exit 1; }; done
 if [[ ! -f vendor/app.css || ! -f vendor/leaflet.js ]]; then
   echo "Se necesitan descargar dependencias npm de interfaz (una vez, con Internet)."
   read -rp "¿Autoriza la descarga e instalación local? [si/N]: " INSTALL
   [[ "$INSTALL" == si ]] || exit 0
   npm install && npm run prepare:local
 fi
+# Dedicated development CA; never distribute the private key.
+export CAROOT="$HOME/.ecorescue-tls/CA"
+mkdir -p "$CAROOT"
+chmod 700 "$HOME/.ecorescue-tls" "$CAROOT"
+echo "La CA exclusiva de prueba permite confiar en certificados de ECORESCUE."
+echo "Solo para equipos controlados; nunca comparta la clave privada."
+read -rp "¿Autoriza instalar esta CA local en el PC para HTTPS? [si/N]: " TRUST
+[[ "$TRUST" == si ]] || exit 0
+mkcert -install
 echo "Adaptadores disponibles:"
 nmcli -f DEVICE,TYPE,STATE device status
 read -rp "Nombre del adaptador Wi-Fi (ej. wlp2s0): " DEV
@@ -42,4 +51,21 @@ echo "URL del PMU y celulares: https://$IP:8443"
 echo "CA pública para equipos de prueba autorizados: $(mkcert -CAROOT)/rootCA.pem"
 echo "No comparta rootCA-key.pem ni la clave del servidor. Ctrl+C detiene el servidor."
 echo "Para apagar Wi-Fi: nmcli connection down $SSID"
-PORT=8443 ECORESCUE_BIND="$IP" ECORESCUE_SSID="$SSID" ECORESCUE_TLS_KEY="$KEY" ECORESCUE_TLS_CERT="$CERT" node server.cjs
+URL="https://$IP:8443"
+PORT=8443 ECORESCUE_BIND="$IP" ECORESCUE_SSID="$SSID" ECORESCUE_TLS_KEY="$KEY" ECORESCUE_TLS_CERT="$CERT" node server.cjs &
+PID=$!
+trap 'kill "$PID" 2>/dev/null || true' EXIT
+trap 'exit 130' INT TERM
+READY=no
+for attempt in $(seq 1 20); do
+  kill -0 "$PID" 2>/dev/null || { echo "Servidor detenido inesperadamente."; exit 1; }
+  if curl --noproxy '*' --cacert "$CAROOT/rootCA.pem" --fail --silent --max-time 2 "$URL/api/local-info" >/dev/null; then READY=si; break; fi
+  sleep 1
+done
+[[ "$READY" == si ]] || { echo "No se pudo verificar HTTPS. No ignore advertencias TLS."; exit 1; }
+if command -v xdg-open >/dev/null; then xdg-open "$URL" >/dev/null 2>&1 & fi
+echo "Estacion activa. Abra Red operativa > Activar sala > Invitar participante."
+echo "Mantenga esta terminal abierta. ENTER detiene el servidor."
+read -r _
+echo "Para apagar el hotspot: nmcli connection down $SSID"
+

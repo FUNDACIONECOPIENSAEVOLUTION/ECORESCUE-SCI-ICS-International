@@ -1,0 +1,20 @@
+const {chromium}=require('playwright');const assert=require('node:assert/strict');
+(async()=>{const browser=await chromium.launch({args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});try{
+ const command=await browser.newPage({viewport:{width:1440,height:900}});const errors=[];command.on('pageerror',e=>errors.push(e.message));
+ await command.goto('http://127.0.0.1:8080/',{waitUntil:'domcontentloaded'});await command.waitForFunction(()=>window.__erReady);
+ await command.evaluate(()=>window.ERLive.create());await command.waitForFunction(()=>window.ERLive.enabled);
+ const invite=await command.evaluate(()=>window.ERLive.invite('CAM-TEST'));
+ const context=await browser.newContext({permissions:['camera'],viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+ const field=await context.newPage();field.on('pageerror',e=>errors.push(e.message));
+ await field.goto(invite,{waitUntil:'domcontentloaded'});await field.waitForFunction(()=>window.__erReady);
+ await field.locator('#field-camera-start').click();
+ await field.waitForFunction(()=>document.getElementById('field-camera-info').textContent.includes('Imágenes transmitidas'),{},{timeout:30000});
+ await command.locator('#tab-camera-btn').click();await command.locator('#er-cam-remote-refresh').click();
+ await command.locator('#er-cam-remote-select option').nth(1).waitFor({state:'attached'});await command.locator('#er-cam-remote-select').selectOption({label:'CAM-TEST'});await command.locator('#er-cam-remote-view').click();
+ await command.waitForFunction(()=>{const img=document.getElementById('er-camera-remote');return img.naturalWidth>0;});
+ await command.screenshot({path:'ecorescue-camera.png'});
+ await command.locator('#er-cam-evidence').click();await command.waitForSelector('#evidences-container img',{state:'attached'});assert.equal(await command.locator('#evidences-container img').count(),1);
+ await field.locator('#field-camera-stop').click();
+ await command.waitForFunction(async()=>!(await window.ERLive.cameraList()).cameras.length,{},{timeout:25000});
+ assert.deepEqual(errors,[]);console.log('PASS: authorized phone camera, remote preview, evidence and stop');
+ }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

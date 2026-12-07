@@ -18,7 +18,7 @@ const handler=async(req,res)=>{
   if(file==='index.html'&&localReady){let html=fs.readFileSync(path.join(__dirname,file),'utf8');html=html.replace('<script src="https://cdn.tailwindcss.com"></script>','<link rel="stylesheet" href="./vendor/app.css">').replace(/<link href="https:\/\/fonts\.googleapis\.com[^>]+>/,'').replace(/https:\/\/unpkg\.com\/leaflet@1\.9\.4\/dist\//g,'./vendor/').replace(/<script>\s*tailwind\.config = \{[\s\S]*?<\/script>/,'');return res.end(html);}
   return fs.createReadStream(path.join(__dirname,file)).pipe(res);
  }
- if(p==='/api/local-info'&&req.method==='GET')return send(res,200,{ok:true,localAssets:localReady,ssid:process.env.ECORESCUE_SSID||'ECORESCUE-OPERACIONES'});
+ if(p==='/api/local-info'&&req.method==='GET')return send(res,200,{ok:true,localAssets:localReady,configured:!!process.env.ECORESCUE_SSID,ssid:process.env.ECORESCUE_SSID||null});
  if(!allow(req,p))return send(res,429,{error:'rate_limited'});
  if(req.headers.origin&&new URL(req.headers.origin).host!==req.headers.host)return send(res,403,{error:'origin'});
  let b={};if(req.method==='POST'){if(!String(req.headers['content-type']||'').startsWith('application/json'))return send(res,415,{error:'content_type'});let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>(p.endsWith('/camera-frame')?105000:8192))return send(res,413,{error:'too_large'});}b=JSON.parse(raw||'{}');if(!b||typeof b!=='object'||Array.isArray(b))return send(res,400,{error:'invalid_body'});}

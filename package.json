@@ -1,12 +1,17 @@
 {
   "name": "ecorescue-sci-ics",
-  "version": "0.2.0",
+  "version": "0.3.7",
   "private": true,
   "scripts": {
     "start": "node server.cjs",
-    "test": "node --test rooms.test.cjs"
+    "test": "node --test rooms.test.cjs",
+    "prepare:local": "node prepare-local.cjs"
   },
   "engines": {
     "node": ">=20"
+  },
+  "devDependencies": {
+    "tailwindcss": "3.4.17",
+    "leaflet": "1.9.4"
   }
 }

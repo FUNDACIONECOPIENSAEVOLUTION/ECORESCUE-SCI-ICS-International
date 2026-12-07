@@ -1,3 +1,13 @@
+
+## Inicio rápido en Windows / Windows quick start (v0.3.8)
+1. Descargue el ZIP actualizado desde [GitHub](https://github.com/FUNDACIONECOPIENSAEVOLUTION/ECORESCUE-SCI-ICS-International/archive/refs/heads/main.zip) y extraiga todos los archivos a una carpeta estable.
+2. Abra **ABRIR-ECORESCUE.bat** con doble clic. Es un lanzador por lotes, no un EXE firmado. El asistente solicita autorización antes de instalar Node.js, mkcert o las dependencias y antes de crear un acceso directo con el logo de la Fundación.
+3. Seleccione banda 2.4 o 5 GHz. El asistente abre la configuración oficial de zona móvil de Windows; el usuario debe establecer nombre, contraseña y activar la zona. Seleccione la IPv4 del adaptador operativo mostrado. No se fuerza el cambio de red ni se abre el firewall.
+4. Para el piloto, confirme si autoriza instalar una CA local exclusiva de ECORESCUE en el PC. El asistente verifica HTTPS y abre el puesto de comando. En teléfonos de prueba autorizados se debe confiar en el certificado público de esa CA según el sistema operativo; nunca compartir las claves privadas, ignorar alertas TLS ni instalar CA de procedencia desconocida. Retirar la CA de prueba al finalizar (en el mismo contexto CAROOT, mkcert -uninstall; retirar también en los teléfonos).
+5. Conecte el celular al SSID elegido, abra el enlace individual emitido por la estación local y active GPS/cámara con consentimiento. Mantenga abierta la ventana del servidor. ENTER detiene el servidor; Windows permite apagar el hotspot desde Configuración.
+
+Keep the extracted directory in place so the desktop shortcut remains valid. The wizard assists with Windows hotspot settings; it does not automatically configure the physical adapter. The GitHub Pages site and local station have separate browser data: export JSON before switching. See [RED-OPERATIVA.md](RED-OPERATIVA.md) for details. Physical Windows/phone tests pending.
+
 # ECORESCUE — SCI / ICS International
 **Fundación Ecopiensa Evolution · Pilot v0.2 · 2026-12-07**
 

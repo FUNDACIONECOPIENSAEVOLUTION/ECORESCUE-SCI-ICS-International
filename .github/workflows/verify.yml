@@ -10,7 +10,7 @@ jobs:
           node-version: '22'
       - run: npm install
       - run: npm run prepare:local
-      - run: bash -n iniciar-red-linux.sh
+      - run: bash -n iniciar-red-linux.sh && bash -n ABRIR-ECORESCUE.sh
       - run: npm test
       - run: node --check server.cjs && node --check live.js
       - run: |

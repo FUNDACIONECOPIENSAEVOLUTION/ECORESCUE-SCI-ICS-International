@@ -1,0 +1,19 @@
+name: Verify ECORESCUE
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm test
+      - run: node --check server.cjs && node --check live.js
+      - run: |
+          node -e "const fs=require('fs');const html=fs.readFileSync('index.html','utf8');for(const m of html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/g)){if(m[1].trim())new Function(m[1]);}"
+      - run: |
+          npm start &
+          for i in $(seq 1 15); do curl --fail --silent http://localhost:8080/api/health && break; sleep 1; done
+          curl --fail http://localhost:8080/api/health
+          curl --fail --silent http://localhost:8080/ | grep -q ECORESCUE

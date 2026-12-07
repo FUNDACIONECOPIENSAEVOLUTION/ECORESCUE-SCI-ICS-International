@@ -1,0 +1,40 @@
+# ECORESCUE — SCI / ICS International
+**Fundación Ecopiensa Evolution · Pilot v0.2 · 2026-12-07**
+
+## Español
+Aplicación multiinstitucional de coordinación de incidentes, en español e inglés, basada en el tablero original. Permite configurar tipo de organización, nombre, país, nivel territorial, región/seccional, estación/junta/comité/unidad, estructura personalizada, entidades participantes y comando único/unificado. Incluye personal, grupos, objetivos, pizarra con 22 fichas vectoriales, mapa de posiciones, registro de pacientes, bitácora, fotografías, JSON e impresión.
+
+### Ejecutar
+Con Node.js 20 o superior:
+```sh
+npm test
+npm start
+```
+Abrir http://localhost:8080. No requiere instalar dependencias npm. Tailwind, Leaflet y las teselas de mapa requieren conectividad. Para compartir GPS entre celulares y el puesto de comando, publique el mismo servidor con HTTPS. GitHub Pages solo puede servir la edición estática/manual, no el API.
+
+### GPS
+1. Abrir Mapa GPS y pulsar Activar sala GPS.
+2. Registrar la unidad; generar su enlace privado mediante Copiar URL en el diálogo NFC.
+3. Abrir el enlace en el celular y pulsar activar GPS, aceptando el permiso del navegador.
+4. El mapa consulta las posiciones cada cuatro segundos; la ubicación deja de mostrarse tras tres minutos sin actualización. Se puede detener el GPS o revocar el acceso de una unidad desde el mapa.
+5. Guardar el incidente en JSON y cerrar la sala al terminar.
+
+La sala y las invitaciones tienen credenciales aleatorias separadas; no publicar enlaces de unidades. Los datos de posición se conservan temporalmente en memoria del servidor y se pierden al reiniciar. Las salas expiran por inactividad de 24 horas. No se sincronizan datos de pacientes ni otros formularios; guárdelos mediante JSON. No utilizar datos reales durante el piloto. Para producción se requieren autenticación institucional, almacenamiento protegido, auditoría, políticas de retención, operación resiliente y validación de seguridad y procedimientos. No sustituye los canales oficiales de emergencia ni los formularios oficiales de cada país.
+
+### Pruebas y despliegue
+`npm test` prueba aislamiento entre salas, permisos por rol, validación de coordenadas, expiración de posiciones y revocación. Se comprobaron las funciones principales del servidor en un entorno JavaScript y la sintaxis de los scripts. Pendiente ejecutar la suite Node completa y las pruebas navegador/celular sobre HTTPS. No se ha verificado despliegue público. El alojamiento del servidor es independiente del repositorio de origen.
+
+## English
+Multi-agency incident coordination application. Configure organization type, name, country, regional level, branch, station, committee, team, custom structure, participating organizations and single/unified command. Includes command staff, groups, objectives, 22 vector tactical symbols, maps, patient register, activity log, photos, JSON backups and printing.
+
+Run `npm test` and `npm start` using Node.js 20+, then open http://localhost:8080. No npm dependencies. Internet access is needed for external UI/map libraries. Host the Node server over HTTPS for multi-device GPS. Static GitHub Pages only supports manual operation.
+
+Enable a GPS room, generate a private unit invitation via the NFC dialog, then open it on the phone and explicitly permit GPS. Position updates are polled every four seconds; stale locations expire after three minutes. Access can be revoked and rooms closed. Locations are held temporarily in server memory; restarting clears them. Rooms expire after 24 hours of inactivity. Patient and other incident form data remain local and can be backed up as JSON.
+
+Pilot only: use fictional data. Production requires institutional authentication, protected storage, audit, retention policy, resilience and security/operational validation. Not a replacement for official emergency channels or official forms.
+
+## Traceability
+- Original application preserved, with institutional branding and backend removed from this edition.
+- 22 custom SVG resource symbols; organization metadata included in exported incident files.
+- Independent authenticated GPS API, manual fallback and bilingual interface.
+- JavaScript syntax and isolated core logic checked; complete browser and mobile testing and public hosting pending.

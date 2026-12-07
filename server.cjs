@@ -5,10 +5,10 @@ const rooms=createRooms({random:n=>crypto.randomBytes(n).toString('hex'),hash:t=
 const limits=new Map();
 function allow(req,pathname){const key=(req.socket.remoteAddress||'unknown')+':'+(pathname==='/api/rooms'?'create':'api');const n=Date.now(), old=limits.get(key);if(limits.size>10000)for(const [k,v] of limits)if(n-v.start>60000)limits.delete(k);const v=old&&n-old.start<60000?old:{start:n,count:0};v.count++;limits.set(key,v);return v.count<=(pathname==='/api/rooms'?20:1800);}
 function send(res,status,data){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'});res.end(JSON.stringify(data));}
-const assets={'/':'index.html','/index.html':'index.html','/logo.png':'logo ecopiensa  traspaewncia.png','/live.js':'live.js'};
+const assets={'/':'index.html','/index.html':'index.html','/logo.png':'logo ecopiensa  traspaewncia.png','/logo ecopiensa  traspaewncia.png':'logo ecopiensa  traspaewncia.png','/live.js':'live.js'};
 const server=http.createServer(async(req,res)=>{
  try{
- const url=new URL(req.url,'http://localhost'),p=url.pathname;
+ const url=new URL(req.url,'http://localhost'),p=decodeURIComponent(url.pathname);
  if(!p.startsWith('/api/')){
   const file=assets[p];if(!file||req.method!=='GET')return send(res,404,{error:'not_found'});
   const type=file.endsWith('.png')?'image/png':file.endsWith('.js')?'text/javascript; charset=utf-8':'text/html; charset=utf-8';

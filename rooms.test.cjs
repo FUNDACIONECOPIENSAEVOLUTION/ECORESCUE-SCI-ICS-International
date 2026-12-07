@@ -4,7 +4,12 @@ const {createRooms}=require('./rooms.cjs');
 test('isolated rooms, authenticated GPS, expiration and revocation',()=>{
  let time=100000;const {route}=createRooms({random:n=>crypto.randomBytes(n).toString('hex'),hash:t=>crypto.createHash('sha256').update(t).digest('hex'),now:()=>time});
  const a=route('POST','/api/rooms'),b=route('POST','/api/rooms'),base='/api/rooms/'+a.id,other='/api/rooms/'+b.id;
- const u=route('POST',base+'/invite',a.token,{name:'ALFA'});
+ const invitation=route('POST',base+'/invite',a.token,{name:'ALFA'});
+ const u=route('POST',base+'/claim',invitation.token,{});
+ assert.throws(()=>route('POST',base+'/claim',invitation.token,{}),{status:403});
+ assert.throws(()=>route('POST',base+'/positions',invitation.token,{lat:1,lng:2,accuracy:3}),{status:403});
+ route('POST',base+'/status',u.token,{status:'rest'});
+ assert.equal(route('GET',base+'/participants',a.token).units[0].status,'rest');
  assert.throws(()=>route('GET',base+'/positions',u.token),{status:403});
  assert.throws(()=>route('GET',other+'/positions',a.token),{status:403});
  assert.throws(()=>route('POST',other+'/positions',u.token,{lat:1,lng:2,accuracy:3}),{status:403});
@@ -17,3 +22,4 @@ test('isolated rooms, authenticated GPS, expiration and revocation',()=>{
  route('POST',base+'/revoke',a.token,{id:u.id});assert.throws(()=>route('POST',base+'/positions',u.token,{lat:1,lng:2,accuracy:3}),{status:403});
  route('DELETE',base,a.token);assert.throws(()=>route('GET',base+'/positions',a.token),{status:404});
 });
+test('unused invitation expires and can be revoked',()=>{let time=1;const {route}=createRooms({random:n=>crypto.randomBytes(n).toString('hex'),hash:t=>crypto.createHash('sha256').update(t).digest('hex'),now:()=>time});const a=route('POST','/api/rooms'),p='/api/rooms/'+a.id;const x=route('POST',p+'/invite',a.token,{name:'A'});time+=1800001;assert.throws(()=>route('POST',p+'/claim',x.token),{status:403});const y=route('POST',p+'/invite',a.token,{name:'B'});route('POST',p+'/revoke',a.token,{id:y.id});assert.throws(()=>route('POST',p+'/claim',y.token),{status:403});});

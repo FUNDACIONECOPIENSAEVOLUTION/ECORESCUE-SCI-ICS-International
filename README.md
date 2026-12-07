@@ -38,3 +38,7 @@ Pilot only: use fictional data. Production requires institutional authentication
 - 22 custom SVG resource symbols; organization metadata included in exported incident files.
 - Independent authenticated GPS API, manual fallback and bilingual interface.
 - JavaScript syntax and isolated core logic checked; complete browser and mobile testing and public hosting pending.
+
+
+## Seguimiento de gestión institucional / Institutional outreach
+[Consultar tablero público de seguimiento](seguimiento-gestion.html). Resumen por entidad y estado; comprobantes y datos de contacto se conservan en el registro privado.

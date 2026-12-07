@@ -21,7 +21,7 @@ class Station : Form {
  [STAThread] static void Main(){Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);Application.Run(new Station());}
  Station(){
   Text="ECORESCUE | Estación operativa"; ClientSize=new Size(650,450);MinimumSize=new Size(650,450);StartPosition=FormStartPosition.CenterScreen;Font=new Font("Segoe UI",10);
-  try{Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);}catch{}
+  try{Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);}catch{}
   var panel=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.TopDown,WrapContents=false,AutoScroll=true,Padding=new Padding(20)};
   Controls.Add(panel);panel.Controls.Add(new Label{Text="ECORESCUE",Font=new Font("Segoe UI",23,FontStyle.Bold),AutoSize=true,ForeColor=Color.Teal});
   panel.Controls.Add(new Label{Text="Estación local · Red operativa y cámaras",AutoSize=true});

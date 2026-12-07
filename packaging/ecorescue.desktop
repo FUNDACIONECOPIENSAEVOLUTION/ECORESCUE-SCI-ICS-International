@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=ECORESCUE
+Comment=Estacion operativa SCI / ICS
+Exec=/opt/ecorescue/launch-linux
+Icon=/opt/ecorescue/ecorescue.png
+Terminal=true
+Categories=Utility;

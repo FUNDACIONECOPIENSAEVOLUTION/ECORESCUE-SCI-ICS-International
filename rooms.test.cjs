@@ -23,3 +23,23 @@ test('isolated rooms, authenticated GPS, expiration and revocation',()=>{
  route('DELETE',base,a.token);assert.throws(()=>route('GET',base+'/positions',a.token),{status:404});
 });
 test('unused invitation expires and can be revoked',()=>{let time=1;const {route}=createRooms({random:n=>crypto.randomBytes(n).toString('hex'),hash:t=>crypto.createHash('sha256').update(t).digest('hex'),now:()=>time});const a=route('POST','/api/rooms'),p='/api/rooms/'+a.id;const x=route('POST',p+'/invite',a.token,{name:'A'});time+=1800001;assert.throws(()=>route('POST',p+'/claim',x.token),{status:403});const y=route('POST',p+'/invite',a.token,{name:'B'});route('POST',p+'/revoke',a.token,{id:y.id});assert.throws(()=>route('POST',p+'/claim',y.token),{status:403});});
+test('camera frames are isolated, expire, and stop on revocation',()=>{
+ let time=10000;const {route}=createRooms({random:n=>crypto.randomBytes(n).toString('hex'),hash:t=>crypto.createHash('sha256').update(t).digest('hex'),now:()=>time});
+ const a=route('POST','/api/rooms'),b=route('POST','/api/rooms'),p='/api/rooms/'+a.id,q='/api/rooms/'+b.id;
+ const i=route('POST',p+'/invite',a.token,{name:'CAM-1'}),u=route('POST',p+'/claim',i.token,{});
+ const image='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2Q==';
+ assert.throws(()=>route('POST',p+'/camera-frame',i.token,{image}),{status:403});
+ assert.throws(()=>route('POST',p+'/camera-frame',u.token,{image:'data:image/png;base64,a'}),{status:400});
+ route('POST',p+'/camera-frame',u.token,{image});
+ assert.equal(route('GET',p+'/camera-list',a.token).cameras[0].name,'CAM-1');
+ assert.equal(route('POST',p+'/camera-read',a.token,{id:u.id}).image,image);
+ assert.throws(()=>route('GET',p+'/camera-list',u.token),{status:403});
+ assert.throws(()=>route('POST',p+'/camera-read',b.token,{id:u.id}),{status:403});
+ assert.throws(()=>route('POST',q+'/camera-frame',u.token,{image}),{status:403});
+ assert.throws(()=>route('POST',p+'/camera-frame',u.token,{image}),{status:429});
+ time+=20001;assert.equal(route('GET',p+'/camera-list',a.token).cameras.length,0);
+ route('POST',p+'/camera-frame',u.token,{image});route('POST',p+'/camera-stop',u.token);
+ assert.equal(route('GET',p+'/camera-list',a.token).cameras.length,0);
+ route('POST',p+'/camera-frame',u.token,{image});route('POST',p+'/revoke',a.token,{id:u.id});
+ assert.throws(()=>route('POST',p+'/camera-read',a.token,{id:u.id}),{status:404});
+});

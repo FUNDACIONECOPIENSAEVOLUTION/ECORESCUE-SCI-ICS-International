@@ -4,7 +4,7 @@ const fs=require('node:fs');
 (async()=>{
  const browser=await chromium.launch({headless:true});
  const page=await browser.newPage({viewport:{width:1440,height:900},acceptDownloads:true});
- const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ const errors=[],tileResponses=[],tileRequests=[];page.on('pageerror',e=>errors.push(e.message));page.on('response',r=>{if(/^https:\/\/tile\.openstreetmap\.org\//.test(r.url()))tileResponses.push(r.status());});page.on('request',r=>{if(/^https:\/\/tile\.openstreetmap\.org\//.test(r.url()))tileRequests.push(r.allHeaders());});
  try{
  await page.goto('http://127.0.0.1:8080/',{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>window.__erReady===true,{},{timeout:30000});
@@ -12,7 +12,8 @@ const fs=require('node:fs');
  assert.equal(await page.locator('#app-health').getAttribute('data-state'),'ready');
  assert.equal(await page.locator('#tab-map-btn').getAttribute('aria-selected'),'true');
  await page.waitForSelector('#mapid.leaflet-container',{timeout:20000});
- await page.waitForSelector('.leaflet-tile-loaded',{timeout:20000});
+ await page.waitForSelector('#map-tile-status[data-state="ready"]',{timeout:30000});
+ assert.ok(tileResponses.length>0,'No real OSM response');assert.ok(tileResponses.every(n=>n===200||n===304),'OSM HTTP error: '+tileResponses.join(','));const headers=await Promise.all(tileRequests);assert.ok(headers.length&&headers.every(h=>h.referer&&h.referer.startsWith('http://127.0.0.1:8080/')),'Missing valid page referrer');
  await page.screenshot({path:'ecorescue-map.png'});
  await page.locator('#resource-search').fill('ambulancia');assert.equal(await page.locator('.resource-item:visible').count(),1);await page.locator('#resource-search').fill('');
  await page.locator('#tab-canvas-btn').click();assert.equal(await page.locator('#tab-canvas-btn').getAttribute('aria-selected'),'true');
@@ -26,6 +27,7 @@ const fs=require('node:fs');
  await page.locator('#lang-en').click();assert.equal(await page.locator('html').getAttribute('lang'),'en');
  await page.screenshot({path:'ecorescue-desktop.png',fullPage:true});
  const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,deviceScaleFactor:2,hasTouch:true});await mobile.goto('http://127.0.0.1:8080/',{waitUntil:'domcontentloaded'});await mobile.waitForFunction(()=>window.__erReady===true,{},{timeout:30000});await mobile.locator('#toggle-library').click();assert.equal(await mobile.locator('#toggle-library').getAttribute('aria-expanded'),'true');await mobile.screenshot({path:'ecorescue-mobile.png',fullPage:true});await mobile.close();
+ const blocked=await browser.newPage({viewport:{width:1000,height:700}});await blocked.route('https://tile.openstreetmap.org/**',route=>route.fulfill({status:403,contentType:'text/plain',body:'Access blocked'}));await blocked.goto('http://127.0.0.1:8080/',{waitUntil:'domcontentloaded'});await blocked.waitForSelector('#map-tile-status[data-state="error"]',{timeout:30000});assert.ok(await blocked.locator('#map-retry').isVisible());await blocked.close();
  assert.deepEqual(errors,[]);
  console.log('PASS: fresh startup, map tiles, local canvas, resources, image chooser, incident JSON, bilingual interface, mobile sidebar');
  }finally{await browser.close();}
